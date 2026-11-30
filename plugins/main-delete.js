@@ -1,6 +1,11 @@
-let handler = async (m, { conn }) => {
+let handler = async (m, { conn, isAdmin, isOwner, isBotAdmin }) => {
 	if (!m.quoted) return m.reply('Reply pesan yang ingin dihapus!');
-	let { fromMe, id, isBaileys } = m.quoted;
+	let { fromMe, id } = m.quoted;
+
+	if (m.isGroup && !fromMe) {
+		if (!(isAdmin || isOwner)) return global.dfail('admin', m, conn);
+		if (!isBotAdmin) return global.dfail('botAdmin', m, conn);
+	}
 
 	try {
 		if (m.quoted.vM?.key) {

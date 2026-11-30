@@ -4,10 +4,13 @@ let handler = async (m, { conn, text, mentionedJid, participants }) => {
     //if (!user1 || !user2) {
     //    return conn.reply(m.chat, 'Tag dua nama atau satu tag dan satu kutipan!', m);
     //}
-    let members = participants.filter(p => p.id !== conn.user.jid && !p.isAdmin && !p.isSuperAdmin);
+    const botJid = conn.getJid ? conn.getJid(conn.user?.jid) : conn.user?.jid;
+    let members = participants
+        .map(p => ({ ...p, resolvedId: conn.getJid ? conn.getJid(p.phoneNumber || p.id) : p.id }))
+        .filter(p => p.resolvedId !== botJid && !p.admin);
 
     if (members.length < 2) {
-        return conn.reply(m.chat, 'Minimal harus ada 2 anggota di grup!', m);
+        return conn.reply(m.chat, 'Minimal harus ada 2 anggota non-admin di grup!', m);
     }
     let [user1, user2] = pickRandom(members, 2);
 
@@ -50,17 +53,17 @@ let handler = async (m, { conn, text, mentionedJid, participants }) => {
         "Kalian mungkin sulit untuk sepakat dalam hal penting."
     ];
 
-    let result = pickRandom(["JODOH", "TIDAK"]);
-    let reason = result === "JODOH" ? pickRandom(jodohReasons) : pickRandom(tidakReasons);
+    let result = pickRandom(["JODOH", "TIDAK"])[0];
+    let reason = (result === "JODOH" ? pickRandom(jodohReasons) : pickRandom(tidakReasons))[0];
 
     conn.reply(m.chat, `
 ⬣───「 *CEK JODOH* 」───⬣
-⬡ Nama 1: @${user1.id.split`@`[0]}
-⬡ Nama 2: @${user2.id.split`@`[0]}
+⬡ Nama 1: @${user1.resolvedId.split`@`[0]}
+⬡ Nama 2: @${user2.resolvedId.split`@`[0]}
 ⬡ Hasil: ${result}
 ⬡ Alasan: ${reason}
 ⬣────────────────⬣
-`.trim(), m, { mentions: [user1.id, user2.id] });
+`.trim(), m, { mentions: conn.parseMention ? conn.parseMention(`@${user1.resolvedId.split('@')[0]} @${user2.resolvedId.split('@')[0]}`) : [user1.resolvedId, user2.resolvedId] });
 };
 
 handler.help = ['cekjodoh']

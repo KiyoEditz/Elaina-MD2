@@ -82,6 +82,12 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner, isAdmin, isR
 			}
 			chat.antiLink = isEnable;
 			break;
+		case 'antispam':
+			if (m.isGroup) {
+				if (!(isAdmin || isOwner)) return global.dfail('admin', m, conn);
+			}
+			chat.antispam = isEnable;
+			break;
 		case 'viewonce':
 		case 'autoviewonce':
 			if (m.isGroup) {
@@ -98,6 +104,7 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner, isAdmin, isR
 		case 'gconly':
 			isAll = true;
 			if (!isOwner) return global.dfail('owner', m, conn);
+			setting.groupOnly = isEnable;
 			setting.gconly = isEnable;
 			break;
 		case 'anticall':
@@ -132,6 +139,7 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner, isAdmin, isR
 ╟ delete
 ╟ antidelete
 ╟ antilink
+╟ antispam
 ╟ detect
 ╟ viewonce
 ╟ autodelvn

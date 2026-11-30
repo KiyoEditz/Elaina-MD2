@@ -2,8 +2,12 @@ let handler = async (m, { conn, args, participants, command, usedPrefix }) => {
     let users = Object.entries(global.db.data.users).map(([key, value]) => {
         return { ...value, jid: key }
     }).filter(v => v.suit !== 0)
+    const isMember = (jid) => participants.some(p => {
+        const pJid = conn.getJid ? conn.getJid(p.phoneNumber || p.id) : p.id
+        return pJid === jid || p.id === jid
+    })
     let isGC = /g(c|ro?up)/i.test(command)
-    if (isGC) users = users.filter(v => participants.some(p => p.id == v.jid))
+    if (isGC) users = users.filter(v => isMember(v.jid))
     let sortedExp = users.map(toNumber('suit')).sort(sort('suit'))
     let usersExp = sortedExp.map(enumGetKey)
     // console.log(participants)
@@ -12,7 +16,7 @@ let handler = async (m, { conn, args, participants, command, usedPrefix }) => {
 *Suit Leaderboard ${isGC ? 'Group' : `Top ${len}*`}
 Kamu: *${usersExp.indexOf(m.sender) + 1}* dari *${usersExp.length}*
 ${isGC ? '' : `\nketik ${usedPrefix + command}gc >> untuk khusus top group`}
-${sortedExp.slice(0, len).map(({ name, jid, suit }, i) => `${i + 1}. ${participants.some(p => jid === p.id) ? `(${name}) wa.me/${jid.split`@`[0]}` : name} - ${suit} MMR`).join`\n`}
+${sortedExp.slice(0, len).map(({ name, jid, suit }, i) => `${i + 1}. ${isMember(jid) ? `(${name}) wa.me/${jid.split`@`[0]}` : name} - ${suit} MMR`).join`\n`}
 `.trim()
     conn.reply(m.chat, text, m)
 }

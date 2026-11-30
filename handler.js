@@ -2,10 +2,17 @@ import { smsg } from './lib/simple.js';
 import { format } from 'util';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { unwatchFile, watchFile } from 'fs';
+import { unwatchFile, watchFile, existsSync, readFileSync } from 'fs';
 import chalk from 'chalk';
 import initDbData from './lib/database.js';
 import printMessage from './lib/print.js';
+
+let bootOwners = [];
+try {
+	if (existsSync('./lib/boot master.json')) {
+		bootOwners = JSON.parse(readFileSync('./lib/boot master.json', 'utf8')).boot || [];
+	}
+} catch {}
 
 /**
  * Handle messages upsert
@@ -23,14 +30,15 @@ export async function handler(chatUpdate) {
 		m.exp = 0;
 		m.limit = false;
 
-		if (m.sender.endsWith('@broadcast') || m.sender.endsWith('@newsletter')) return;
+		if (!m.sender || typeof m.sender !== 'string' || m.sender.endsWith('@broadcast') || m.sender.endsWith('@newsletter')) return;
 		initDbData(m, this);
 
 		if (typeof m.text !== 'string') m.text = '';
 
-		const ownerNumbers = (global.owner || []).map((v) => (Array.isArray(v) ? v[0] : v));
+		const botSettings = global.db.data.settings[this.user.jid] || {};
+		const ownerNumbers = [...(global.owner || []).map((v) => (Array.isArray(v) ? v[0] : v)), ...bootOwners];
 		const isROwner = [conn.decodeJid(global.conn.user.id), ...ownerNumbers].filter(Boolean).map((v) => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender);
-		const isOwner = isROwner || m.fromMe;
+		const isOwner = isROwner || (botSettings.owner && botSettings.owner === m.sender) || m.fromMe;
 		const isMods = isOwner || (global.mods || []).map((v) => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender);
 		const senderData = global.db.data.users[m.sender];
 		const isPrems =
@@ -39,8 +47,32 @@ export async function handler(chatUpdate) {
 			(senderData?.premiumTime > 0) ||
 			(global.prems || []).map((v) => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender);
 
-		const botSettings = global.db.data.settings[this.user.jid] || {};
-		if (botSettings.gconly && !m.isGroup && !isOwner && !isPrems) return;
+		const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), './plugins');
+
+		// Jalankan semua hook plugin.all di loop terpisah sebelum loop command utama (disamakan dengan Elaina-MD)
+		for (let name in global.plugins) {
+			let plugin = global.plugins[name];
+			if (!plugin || plugin.disabled || typeof plugin.all !== 'function') continue;
+			const __filename = path.join(___dirname, name);
+			try {
+				const allExtra = Object.assign(chatUpdate || {}, {
+					isOwner,
+					isROwner,
+					chatUpdate,
+					__dirname: ___dirname,
+					__filename,
+				});
+				await plugin.all.call(this, m, allExtra);
+			} catch (e) {
+				if (typeof e === 'string') continue;
+				console.error(e);
+				for (let [jid] of global.owner.filter(([number, _, isDeveloper]) => isDeveloper && number)) {
+					let data = (await conn.onWhatsApp(jid))[0] || {};
+					if (data.exists) m.reply(`*Plugin:* ${name}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${m.text}\n\n\`\`\`${format(e)}\`\`\``.trim(), data.jid);
+				}
+			}
+		}
+
 		if (botSettings.public === false && !isOwner && !m.fromMe) return;
 
 		if (m.isBaileys) return;
@@ -65,29 +97,12 @@ export async function handler(chatUpdate) {
 		const isAdmin = isRAdmin || user?.admin == 'admin' || false; // Is User Admin?
 		const isBotAdmin = bot?.admin || false; // Are you Admin?
 
-		const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), './plugins');
 		for (let name in global.plugins) {
 			let plugin = global.plugins[name];
 			if (!plugin) continue;
 			if (plugin.disabled) continue;
 			const __filename = path.join(___dirname, name);
-			if (typeof plugin.all === 'function') {
-				try {
-					await plugin.all.call(this, m, {
-						chatUpdate,
-						__dirname: ___dirname,
-						__filename,
-					});
-				} catch (e) {
-					// if (typeof e === 'string') continue
-					console.error(e);
-					for (let [jid] of global.owner.filter(([number, _, isDeveloper]) => isDeveloper && number)) {
-						let data = (await conn.onWhatsApp(jid))[0] || {};
-						if (data.exists) m.reply(`*Plugin:* ${name}\n*Sender:* ${m.sender}\n*Chat:* ${m.chat}\n*Command:* ${m.text}\n\n\`\`\`${format(e)}\`\`\``.trim(), data.jid);
-					}
-				}
-			}
-			if (plugin.tags && plugin.tags.includes('admin') && botSettings.restrict === false) {
+			if (plugin.tags && plugin.tags.includes('admin') && !botSettings.restrict) {
 				// global.dfail('restrict', m, this)
 				continue;
 			}
@@ -158,8 +173,26 @@ export async function handler(chatUpdate) {
 				if (!isOwner && (m.chat in global.db.data.chats || m.sender in global.db.data.users)) {
 					let chat = global.db.data.chats[m.chat];
 					let userDb = global.db.data.users[m.sender];
+
+					// Mode grup only: balas info seperti Elaina-MD (tetap izinkan .claim kode di PC)
+					const isClaimKode = name === 'xp-daily.js' && /kode/i.test(text);
+					if (!m.isGroup && !isPrems && !isClaimKode && (botSettings.groupOnly || botSettings.gconly)) {
+						return m.reply('Saat ini bot sedang *mode grup* jadi hanya bisa digunakan digrup saja\n\n' + (global.group || ''));
+					}
+
 					const unbanChatExempt = ['main-delete.js', 'owner-unbanchat.js', 'group-bot-on-off.js', 'main-setting.js', 'group-info.js'];
-					if (!unbanChatExempt.includes(name) && chat?.isBanned) return; // Except these
+					if (!unbanChatExempt.includes(name) && chat?.isBanned) {
+						return m.reply(
+							`_Bot telah dinonaktifkan untuk chat ${this.getName(m.chat)}_ ${this.readmore}\n\n${
+								m.isGroup && isAdmin
+									? `Silahkan aktifkan ketik ${usedPrefix}bot pada group`
+									: m.isGroup
+										? `Tunggu hingga admin mengaktifkan kembali`
+										: `Silahkan aktifkan ketik ${usedPrefix}bot`
+							}`,
+							m.sender
+						);
+					}
 					const unbanUserExempt = ['owner-unbanuser.js', 'owner-_unban.js', 'xp-profile.js', 'main-creator.js'];
 					if (!unbanUserExempt.includes(name) && userDb?.banned) {
 						const remaining = userDb.bannedtime > Date.now() ? `\nHitung mundur: ${this.msToDate(userDb.bannedtime - Date.now())}` : '';
@@ -391,8 +424,10 @@ export async function participantsUpdate({ id, participants, action, simulate = 
 		case 'add':
 		case 'remove':
 			if (chat.welcome) {
-				for (let user of participants) {
-					user = this.getJid(user?.phoneNumber || user.id);
+				for (let rawUser of participants || []) {
+					let userJid = typeof rawUser === 'object' && rawUser !== null ? rawUser.phoneNumber || rawUser.jid || rawUser.id || rawUser.lid : rawUser;
+					let user = this.getJid(userJid);
+					if (!user || typeof user !== 'string') continue;
 					const tamnel = await this.profilePictureUrl(user, 'image', 'buffer');
 					text = (action === 'add' ? chat.sWelcome || this.welcome || conn.welcome || 'Welcome, @user!' : chat.sBye || this.bye || conn.bye || 'Bye, @user!')
 						.replace('@user', `@${user.split('@')[0]}`)
@@ -423,8 +458,10 @@ export async function participantsUpdate({ id, participants, action, simulate = 
 			break;
 		case 'promote':
 		case 'demote':
-			for (let users of participants) {
-				let user = this.getJid(users?.phoneNumber || users.id);
+			for (let rawUser of participants || []) {
+				let userJid = typeof rawUser === 'object' && rawUser !== null ? rawUser.phoneNumber || rawUser.jid || rawUser.id || rawUser.lid : rawUser;
+				let user = this.getJid(userJid);
+				if (!user || typeof user !== 'string') continue;
 				text = (
 					action === 'promote'
 						? chat.sPromote || this.spromote || conn.spromote || '@user ```is now Admin```'
@@ -453,6 +490,10 @@ export async function groupsUpdate(groupsUpdate) {
 		if (groupUpdate.subject) text = (chats.sSubject || this.sSubject || conn.sSubject || '```Subject has been changed to```\n@subject').replace('@subject', groupUpdate.subject);
 		if (groupUpdate.icon) text = (chats.sIcon || this.sIcon || conn.sIcon || '```Icon has been changed to```').replace('@icon', groupUpdate.icon);
 		if (groupUpdate.revoke) text = (chats.sRevoke || this.sRevoke || conn.sRevoke || '```Group link has been changed to```\n@revoke').replace('@revoke', groupUpdate.revoke);
+		if (groupUpdate.announce == true) text = chats.sAnnounceOn || this.sAnnounceOn || conn.sAnnounceOn || '```Group has been closed!```';
+		if (groupUpdate.announce == false) text = chats.sAnnounceOff || this.sAnnounceOff || conn.sAnnounceOff || '```Group has been open!```';
+		if (groupUpdate.restrict == true) text = chats.sRestrictOn || this.sRestrictOn || conn.sRestrictOn || '```Group edit info: only admin!```';
+		if (groupUpdate.restrict == false) text = chats.sRestrictOff || this.sRestrictOff || conn.sRestrictOff || '```Group edit info: all participants!```';
 		if (!text) continue;
 		await this.sendMessage(id, { text, mentions: this.parseMention(text) });
 	}
@@ -465,13 +506,14 @@ export async function deleteUpdate(message) {
 		let msg = this.serializeM(this.loadMessage(id));
 		if (!msg) return;
 		let chat = global.db.data.chats[msg.chat];
-		if (!chat.delete) return;
+		// chat.delete === true berarti pesan BOLEH dihapus (anti-delete MATI), disamakan dengan Elaina-MD
+		if (!chat || chat.delete) return;
 		await this.reply(
 			msg.chat,
 			`
 Terdeteksi @${participant.split`@`[0]} telah menghapus pesan
 Untuk mematikan fitur ini, ketik
-*.enable delete*
+*.off antidelete*
 `.trim(),
 			msg,
 			{
@@ -497,6 +539,8 @@ global.dfail = (type, m, conn) => {
 		unreg: 'Silahkan daftar untuk menggunakan fitur ini dengan cara mengetik:\n\n*.daftar nama.umur*\n\nContoh: *.daftar Pak Tarom.16*',
 		restrict: 'Restrict - Fitur restrict belum diaktifkan di chat ini',
 	}[type];
+	if (type == 'group') return conn.reply(m.chat, msg + '\n\nKetik #group', m);
+	if (type == 'premium') return conn.reply(m.chat, msg + '\n\nKetik #premium', m);
 	if (msg) return conn.reply(m.chat, msg, m);
 };
 

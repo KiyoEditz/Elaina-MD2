@@ -4,12 +4,20 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     let limit = Math.min(Math.max(parseInt(count) || 5, 1), 20);
 
     let found = [];
-    if (conn.store?.messages?.[m.chat]) {
+    const query = pesan.trim().toLowerCase();
+    const extractText = (msg) =>
+        msg?.message?.conversation ||
+        msg?.message?.extendedTextMessage?.text ||
+        msg?.message?.imageMessage?.caption ||
+        msg?.message?.videoMessage?.caption ||
+        '';
+
+    if (conn.chats?.[m.chat]?.messages && typeof conn.chats[m.chat].messages === 'object') {
+        let msgs = Object.values(conn.chats[m.chat].messages);
+        found = msgs.filter((msg) => extractText(msg).toLowerCase().includes(query)).slice(-limit);
+    } else if (conn.store?.messages?.[m.chat]) {
         let msgs = conn.store.messages[m.chat].array || [];
-        found = msgs.filter(msg => {
-            let txt = msg.message?.conversation || msg.message?.extendedTextMessage?.text || '';
-            return txt.toLowerCase().includes(pesan.trim().toLowerCase());
-        }).slice(-limit);
+        found = msgs.filter((msg) => extractText(msg).toLowerCase().includes(query)).slice(-limit);
     } else if (conn.searchMessages) {
         let res = await conn.searchMessages(pesan.trim(), m.chat, limit, 1).catch(() => null);
         found = res?.messages || [];

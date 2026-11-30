@@ -1,7 +1,3 @@
-import fs from 'fs';
-
-import db from '../lib/database.js';
-//const fs = fs
 //hoy
 let handler = async (m, { conn, args, usedPrefix, command }) => {
     let fa = `

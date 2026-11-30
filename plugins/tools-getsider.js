@@ -7,8 +7,26 @@ let handler = async (m, { conn }) => {
         ? ((await conn.groupMetadata(m.quoted.chat).catch(() => null))?.participants?.length || 1) - 1 
         : m.quoted.chat.endsWith('@broadcast') ? -1 : 1;
 
-    let info = await conn.messageInfo(m.quoted.chat, m.quoted.id).catch(() => null);
-    if (!info) throw 'Tidak dapat mengambil info pembaca untuk pesan ini.';
+    let info = null;
+    if (typeof conn.messageInfo === 'function') {
+        info = await conn.messageInfo(m.quoted.chat, m.quoted.id).catch(() => null);
+    }
+    if (!info) {
+        // Baileys v7 fallback: baca userReceipt dari cache pesan jika tersedia
+        const cachedMsg = conn.chats?.[m.quoted.chat]?.messages?.[m.quoted.id];
+        const receipts = cachedMsg?.userReceipt || [];
+        if (receipts.length > 0) {
+            info = {
+                reads: receipts
+                    .filter((r) => r.readTimestamp)
+                    .map((r) => ({ jid: r.userJid, t: Number(r.readTimestamp) })),
+                deliveries: receipts
+                    .filter((r) => !r.readTimestamp && r.receiptTimestamp)
+                    .map((r) => ({ jid: r.userJid, t: Number(r.receiptTimestamp) })),
+            };
+        }
+    }
+    if (!info) throw 'Data pembaca pesan tidak tersedia (WhatsApp MD / Baileys v7 tidak menyediakan riwayat receipt untuk pesan lama).';
 
     let { reads = [], deliveries = [] } = info;
 

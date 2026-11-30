@@ -11,8 +11,9 @@ let handler = async (m, { conn, usedPrefix }) => {
 • *Bot Aktif:* ${chat.isBanned ? '❌ Mati' : '✅ Aktif'}
 • *Welcome:* ${chat.welcome ? '✅ Aktif' : '❌ Mati'}
 • *Anti Link:* ${chat.antiLink ? '✅ Aktif' : '❌ Mati'}
+• *Anti Spam:* ${chat.antispam ? '✅ Aktif' : '❌ Mati'}
 • *Detect Admin:* ${chat.detect ? '✅ Aktif' : '❌ Mati'}
-• *Anti Delete:* ${chat.delete ? '✅ Aktif' : '❌ Mati'}
+• *Anti Delete:* ${chat.delete === false ? '✅ Aktif' : '❌ Mati'}
 • *Anti ViewOnce:* ${chat.viewonce ? '✅ Aktif' : '❌ Mati'}
 • *Auto VN Delete:* ${chat.autodelvn ? '✅ Aktif' : '❌ Mati'}
 • *Fitur Game:* ${chat.game ? '✅ Aktif' : '❌ Mati'}
@@ -25,7 +26,7 @@ let handler = async (m, { conn, usedPrefix }) => {
 • *Mode Publik:* ${setting.public ? '✅ Aktif' : '❌ Self'}
 • *Anti Call:* ${setting.anticall ? '✅ Aktif' : '❌ Mati'}
 • *Anti Tag:* ${setting.antitag ? '✅ Aktif' : '❌ Mati'}
-• *Grup Only:* ${setting.gconly ? '✅ Aktif' : '❌ Mati'}
+• *Grup Only:* ${setting.groupOnly || setting.gconly ? '✅ Aktif' : '❌ Mati'}
 
 _Gunakan perintah berikut untuk mengubah opsi:_
 • *${usedPrefix}on <opsi>* untuk mengaktifkan

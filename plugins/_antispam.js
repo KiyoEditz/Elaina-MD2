@@ -62,17 +62,18 @@ handler.before = async function (m, { conn, isAdmin, isBotAdmin, isOwner }) {
 	const pct  = (spamScore * 100).toFixed(1);
 
 	if (warn >= 3) {
-		await conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove').catch(() => {});
+		const kickTarget = m.key?.participant || m.senderLid || m.sender;
+		await conn.groupParticipantsUpdate(m.chat, [kickTarget], 'remove').catch(() => {});
 		delete chat.spamWarnings[m.sender];
 		user.spamHistory = [];
 		await conn.sendMessage(m.chat, {
 			text: `🚫 @${m.sender.split('@')[0]} di-kick karena spam!\n🧠 Score: ${pct}%`,
-			mentions: [m.sender],
+			mentions: conn.parseMention ? conn.parseMention(`@${m.sender.split('@')[0]}`) : [m.sender],
 		});
 	} else {
 		await conn.sendMessage(m.chat, {
 			text: `⚠️ @${m.sender.split('@')[0]} terdeteksi spam!\n📊 Score: *${pct}%*\n🔢 Peringatan: *${warn}/3*`,
-			mentions: [m.sender],
+			mentions: conn.parseMention ? conn.parseMention(`@${m.sender.split('@')[0]}`) : [m.sender],
 		});
 	}
 };

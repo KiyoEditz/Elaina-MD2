@@ -20,7 +20,7 @@ let handler = async (m, { conn, usedPrefix: _p, args }) => {
 			imageMessage: {
 				//mimetype: "image/jpeg",
 				caption: `${global.namebot || 'Elaina-MD'} WhatsApp`,
-				thumbnail: global.menu || (fs.existsSync('./media/menu.jpg') ? fs.readFileSync('./media/menu.jpg') : null),
+				thumbnail: Buffer.isBuffer(global.menu) ? global.menu : (fs.existsSync('./media/menu.jpg') ? fs.readFileSync('./media/menu.jpg') : undefined),
 				mediaType: 1,
 				renderLargerThumbnail: true,
 			},

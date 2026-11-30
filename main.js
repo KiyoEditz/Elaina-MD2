@@ -36,7 +36,7 @@ const __dirname = global.__dirname(import.meta.url);
 
 global.opts = {};
 global.timestamp = { start: new Date() };
-global.prefix = new RegExp('^[' + '‎xzXZ/i!#$%+£¢€¥^°=¶∆×÷π√✓©®:;?&.\\-'.replace(/[|\\{}[\]()^$+*?.-]/g, '\\$&') + ']');
+global.prefix = new RegExp('^[' + (global.opts['prefix'] || '!+/#.') + ']');
 global.db = {
 	sqlite: null,
 	data: null,
@@ -60,16 +60,30 @@ global.loadDatabase = function () {
 	if (global.db.data !== null) return;
 
 	try {
-		global.db.data = loadSqliteDatabase(global.db.sqlite);
+		global.db.data = {
+			users: {},
+			chats: {},
+			settings: {},
+			sessions: {},
+			stats: {},
+			msgs: {},
+			menfess: {},
+			sticker: {},
+			chara: '',
+			...(loadSqliteDatabase(global.db.sqlite) || {}),
+		};
 	} catch (e) {
 		console.error('[DB] Gagal memuat database SQLite:', e);
 		global.db.data = {
 			users: {},
 			chats: {},
+			settings: {},
+			sessions: {},
 			stats: {},
 			msgs: {},
+			menfess: {},
 			sticker: {},
-			settings: {},
+			chara: '',
 		};
 	}
 };

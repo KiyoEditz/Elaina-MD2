@@ -2,16 +2,20 @@ let handler = async (m, { conn, args, participants, command, usedPrefix }) => {
   let users = Object.entries(global.db.data.users).map(([key, value]) => {
     return { ...value, jid: key }
   })
+  const isMember = (jid) => participants.some(p => {
+    const pJid = conn.getJid ? conn.getJid(p.phoneNumber || p.id) : p.id
+    return pJid === jid || p.id === jid
+  })
   let isGC = /g(c|ro?up)/i.test(command)
-  if (isGC) users = users.filter(v => participants.some(p => p.id == v.jid))
+  if (isGC) users = users.filter(v => isMember(v.jid))
   let sortedExp = users.map(toNumber('exp')).sort(sort('exp'))
   let sortedLim = users.map(toNumber('limit')).sort(sort('limit'))
   let sortedMmr = users
   .map(user => ({ 
     ...user, 
-    MMR: user.suit + (user.skata ? user.skata : 1) 
+    MMR: (user.suit || 0) + (user.skata ? user.skata : 1) 
   }))
-  .sort((a, b) => b.MMR - a.MMR); // Urutan dari terbesar ke terkecil, sumpah ribet sialan.
+  .sort((a, b) => b.MMR - a.MMR);
   let sortedLevel = users.map(toNumber('level')).sort(sort('level'))
   let usersExp = sortedExp.map(enumGetKey)
   let usersLim = sortedLim.map(enumGetKey)
@@ -21,22 +25,22 @@ let handler = async (m, { conn, args, participants, command, usedPrefix }) => {
   let text = `
 • *XP Leaderboard ${isGC ? 'Group' : `Top ${len}*`} •
 Kamu: *${usersExp.indexOf(m.sender) + 1}* dari *${usersExp.length}*
-${sortedExp.slice(0, len).map(({ jid, exp, name }, i) => `${i + 1}. ${participants.some(p => jid === p.id) ? `(${conn.getName(jid)}) wa.me/${jid.split`@`[0]}` : name} *${exp} Exp*`).join`\n`}
+${sortedExp.slice(0, len).map(({ jid, exp, name }, i) => `${i + 1}. ${isMember(jid) ? `(${conn.getName(jid)}) wa.me/${jid.split`@`[0]}` : name} *${exp} Exp*`).join`\n`}
 
 • *Limit Leaderboard ${isGC ? 'Group' : `Top ${len}*`} •
 Kamu: *${usersLim.indexOf(m.sender) + 1}* dari *${usersLim.length}*
-${sortedLim.slice(0, len).map(({ jid, limit, name }, i) => `${i + 1}. ${participants.some(p => jid === p.id) ? `(${conn.getName(jid)}) wa.me/${jid.split`@`[0]}` : name} *${limit} Limit*`).join`\n`}
+${sortedLim.slice(0, len).map(({ jid, limit, name }, i) => `${i + 1}. ${isMember(jid) ? `(${conn.getName(jid)}) wa.me/${jid.split`@`[0]}` : name} *${limit} Limit*`).join`\n`}
 
 • *Level Leaderboard ${isGC ? 'Group' : `Top ${len}*`} •
 Kamu: *${usersLevel.indexOf(m.sender) + 1}* dari *${usersLevel.length}*
-${sortedLevel.slice(0, len).map(({ jid, level, name }, i) => `${i + 1}. ${participants.some(p => jid === p.id) ? `(${conn.getName(jid)}) wa.me/${jid.split`@`[0]}` : name} *Level ${level}*`).join`\n`}
+${sortedLevel.slice(0, len).map(({ jid, level, name }, i) => `${i + 1}. ${isMember(jid) ? `(${conn.getName(jid)}) wa.me/${jid.split`@`[0]}` : name} *Level ${level}*`).join`\n`}
 
 • *MMR Leaderboard ${isGC ? 'Group' : `Top ${len}*`} •
-Kamu: *${usersMmr.indexOf(m.sender) + 1}* dari *${usersLevel.length}*
-${sortedMmr.slice(0, len).map(({ jid, MMR, name }, i) => `${i + 1}. ${participants.some(p => jid === p.id) ? `(${conn.getName(jid)}) wa.me/${jid.split`@`[0]}` : name} *MMR ${MMR}*`).join`\n`}
+Kamu: *${usersMmr.indexOf(m.sender) + 1}* dari *${usersMmr.length}*
+${sortedMmr.slice(0, len).map(({ jid, MMR, name }, i) => `${i + 1}. ${isMember(jid) ? `(${conn.getName(jid)}) wa.me/${jid.split`@`[0]}` : name} *MMR ${MMR}*`).join`\n`}
 `.trim()
   conn.reply(m.chat, text + `\n\nUntuk mengetahui leaderboard group ketik ${usedPrefix}lbgroup`, m, {
-    mentions: [...usersExp.slice(0, len), ...usersLim.slice(0, len), ...usersLevel.slice(0, len)].filter(v => !participants.some(p => v === p.id))
+    mentions: [...usersExp.slice(0, len), ...usersLim.slice(0, len), ...usersLevel.slice(0, len)].filter(v => !isMember(v))
   })
 }
 handler.help = ['leaderboard', 'leaderboardgroup', 'lb'].map(v => v + ' [jumlah]')
