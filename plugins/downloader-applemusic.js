@@ -1,5 +1,5 @@
-import fetch from 'node-fetch';
-
+// [NOTE] Plugin ini menggunakan API pihak ketiga (api.siputzx.my.id, velyn.biz.id).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 const handler = async (m, { conn, args, usedPrefix, command }) => {
     if (!args[0]) return m.reply(`Contoh:\n${usedPrefix + command} jakarta hari ini, 2`);
 
@@ -10,7 +10,7 @@ const handler = async (m, { conn, args, usedPrefix, command }) => {
     if (!query) return m.reply(`Kamu belum kasih kata kunci.\nContoh:\n${usedPrefix + command} jakarta hari ini, 2`);
 
     try {
-        let res = await fetch(`https://api.siputzx.my.id/api/s/applemusic?query=${encodeURIComponent(query)}&region=id`);
+        let res = await fetch(`https://api.siputzx.my.id/api/s/applemusic?query=${encodeURIComponent(query)}&region=id`, { signal: AbortSignal.timeout(15000) });
         let json = await res.json();
 
         if (!json.status || !json.data?.result?.length) return m.reply('Tidak ditemukan.');
@@ -21,7 +21,7 @@ const handler = async (m, { conn, args, usedPrefix, command }) => {
             let link = item.link;
             if (!link) continue;
 
-            let down = await fetch(`https://www.velyn.biz.id/api/downloader/applemusic?url=${encodeURIComponent(link)}`);
+            let down = await fetch(`https://www.velyn.biz.id/api/downloader/applemusic?url=${encodeURIComponent(link)}`, { signal: AbortSignal.timeout(15000) });
             let downJson = await down.json();
 
             if (downJson?.status && downJson.data?.download_url) {

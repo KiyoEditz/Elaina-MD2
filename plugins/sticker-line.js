@@ -1,4 +1,5 @@
-import fetch from 'node-fetch';
+// [NOTE] Plugin ini menggunakan API pihak ketiga (global.API(...)).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 import { sticker } from '../lib/sticker.js';
 
 let handler = async (m, { conn, args, usedPrefix, command }) => {

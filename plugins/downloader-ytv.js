@@ -1,3 +1,5 @@
+// [NOTE] Plugin ini menggunakan API pihak ketiga (api.betabotz.eu.org, api.siputzx.my.id, ab-ytdlv2.abrahamdw882.workers.dev).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 import axios from 'axios';
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
@@ -12,7 +14,8 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 
         // Coba endpoint 1: BetaBotz API
         try {
-            const response = await axios.get(`https://api.betabotz.eu.org/api/download/ytmp4?url=${encodeURIComponent(text)}&apikey=Btz-KiyoEditz`, { timeout: 15000 });        
+            const lannKey = global.lannYtv || global.lann || process.env.BETABOTZ_YTV_KEY || process.env.BETABOTZ_API_KEY || '';
+            const response = await axios.get(`https://api.betabotz.eu.org/api/download/ytmp4?url=${encodeURIComponent(text)}&apikey=${lannKey}`, { timeout: 15000 });        
             if (response.data?.result?.mp4) {
                 videoUrl = response.data.result.mp4;
                 title = response.data.result.title || title;

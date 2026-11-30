@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 let handler = async (m, { conn, usedPrefix, command, args }) => {
     const lister = [
         "Adult Female #1, American English (TruVoice)",

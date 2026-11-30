@@ -1,6 +1,6 @@
+// [NOTE] Plugin ini menggunakan API pihak ketiga (api.siputzx.my.id, velyn.biz.id).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 import axios from 'axios';
-import fetch from 'node-fetch';
-
 let handler = async (m, { conn, args, usedPrefix, command }) => {
   if (!args[0]) {
     throw `Masukkan URL!\n\nContoh:\n${usedPrefix}${command} https://www.facebook.com/share/r/ZM2xDeQdQ5y31jR5/?mibextid=D5vuiz`;

@@ -1,12 +1,11 @@
-let handler = async (m, { conn, text }) => {
-    conn.game = conn.game ? conn.game : {}
+let handler = async (m, { conn }) => {
     try {
-        if (conn.game) {
+        if (conn.game && Object.keys(conn.game).length > 0) {
             delete conn.game
             conn.reply(m.chat, `Berhasil delete session ttt`, m)
-        } else if (conn.game) {
+        } else {
             m.reply(`Session ttt🎮 tidak ada`)
-        } else throw '?'
+        }
     } catch (e) {
         m.reply('rusak')
     }

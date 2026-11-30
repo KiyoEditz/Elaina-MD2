@@ -4,6 +4,8 @@ import { fileURLToPath } from 'url';
 import path from 'path';
 import { unwatchFile, watchFile } from 'fs';
 import chalk from 'chalk';
+import initDbData from './lib/database.js';
+import printMessage from './lib/print.js';
 
 /**
  * Handle messages upsert
@@ -22,16 +24,24 @@ export async function handler(chatUpdate) {
 		m.limit = false;
 
 		if (m.sender.endsWith('@broadcast') || m.sender.endsWith('@newsletter')) return;
-		await (await import(`./lib/database.js?v=${Date.now()}`)).default(m, this);
+		initDbData(m, this);
 
 		if (typeof m.text !== 'string') m.text = '';
 
-		const isROwner = [conn.decodeJid(global.conn.user.id), ...global.owner.map(([number]) => number)].map((v) => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender);
+		const ownerNumbers = (global.owner || []).map((v) => (Array.isArray(v) ? v[0] : v));
+		const isROwner = [conn.decodeJid(global.conn.user.id), ...ownerNumbers].filter(Boolean).map((v) => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender);
 		const isOwner = isROwner || m.fromMe;
-		const isPrems = isROwner || db.data.users[m.sender]?.premiumTime > 0;
+		const isMods = isOwner || (global.mods || []).map((v) => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender);
+		const senderData = global.db.data.users[m.sender];
+		const isPrems =
+			isROwner ||
+			Boolean(senderData?.premium) ||
+			(senderData?.premiumTime > 0) ||
+			(global.prems || []).map((v) => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender);
 
-		if (global.db.data.settings[this.user.jid].gconly && !m.isGroup && !isOwner && !isPrems) return;
-		if (!global.db.data.settings[this.user.jid].public && !isOwner && !m.fromMe) return;
+		const botSettings = global.db.data.settings[this.user.jid] || {};
+		if (botSettings.gconly && !m.isGroup && !isOwner && !isPrems) return;
+		if (botSettings.public === false && !isOwner && !m.fromMe) return;
 
 		if (m.isBaileys) return;
 		m.exp += Math.ceil(Math.random() * 10);
@@ -77,7 +87,7 @@ export async function handler(chatUpdate) {
 					}
 				}
 			}
-			if (plugin.tags && plugin.tags.includes('admin')) {
+			if (plugin.tags && plugin.tags.includes('admin') && botSettings.restrict === false) {
 				// global.dfail('restrict', m, this)
 				continue;
 			}
@@ -109,6 +119,7 @@ export async function handler(chatUpdate) {
 						bot,
 						isROwner,
 						isOwner,
+						isMods,
 						isRAdmin,
 						isAdmin,
 						isBotAdmin,
@@ -146,7 +157,17 @@ export async function handler(chatUpdate) {
 				m.plugin = name;
 				if (!isOwner && (m.chat in global.db.data.chats || m.sender in global.db.data.users)) {
 					let chat = global.db.data.chats[m.chat];
-					if (name != 'tools-delete.js' && chat?.isBanned) return; // Except this
+					let userDb = global.db.data.users[m.sender];
+					const unbanChatExempt = ['main-delete.js', 'owner-unbanchat.js', 'group-bot-on-off.js', 'main-setting.js', 'group-info.js'];
+					if (!unbanChatExempt.includes(name) && chat?.isBanned) return; // Except these
+					const unbanUserExempt = ['owner-unbanuser.js', 'owner-_unban.js', 'xp-profile.js', 'main-creator.js'];
+					if (!unbanUserExempt.includes(name) && userDb?.banned) {
+						const remaining = userDb.bannedtime > Date.now() ? `\nHitung mundur: ${this.msToDate(userDb.bannedtime - Date.now())}` : '';
+						return m.reply(`*Kamu telah dibanned..*\n_Dikarenakan pelanggaran aturan Bot_${remaining}\n\nHubungi owner untuk membuka ban.`);
+					}
+					if (m.isGroup && chat && chat.game === false && plugin.tags && plugin.tags.includes('game')) {
+						return m.reply(`Game sedang dimatikan untuk chat ini.\nSilahkan ketik *${usedPrefix}on game* atau *${usedPrefix}setting*`);
+					}
 				}
 
 				if (m.isGroup) {
@@ -162,9 +183,10 @@ export async function handler(chatUpdate) {
 							'owner-leavegc.js',
 							'owner-banchat.js',
 							'owner-unbanchat.js',
+							'group-bot-on-off.js',
 							'main-setting.js',
 							'main-sewa.js',
-							'group-redeem_use.js'
+							'group-redeem_use.js',
 						];
 						if (!allowedPlugins.includes(name) && !chat.init && !chat.isBanned && !isOwner) {
 							let botNumber = (this.user?.jid || global.conn?.user?.jid || '').split('@')[0];
@@ -189,6 +211,11 @@ export async function handler(chatUpdate) {
 				if (plugin.owner && !isOwner) {
 					// Number Owner
 					fail('owner', m, this);
+					continue;
+				}
+				if (plugin.mods && !isMods) {
+					// Moderator
+					fail('mods', m, this);
 					continue;
 				}
 				if (plugin.premium && !isPrems) {
@@ -247,6 +274,7 @@ export async function handler(chatUpdate) {
 					bot,
 					isROwner,
 					isOwner,
+					isMods,
 					isRAdmin,
 					isAdmin,
 					isBotAdmin,
@@ -264,6 +292,24 @@ export async function handler(chatUpdate) {
 					console.error(e);
 					if (e) {
 						let text = format(e);
+						const secretKeys = [
+							...Object.values(global.APIKeys || {}),
+							global.geminiKey,
+							global.claudeKey,
+							...(global.anthropicKeys || []),
+							global.lann,
+							global.lannYta,
+							global.lannYtv,
+							global.btc,
+							global.lolkey,
+							global.alya,
+							global.gdriveKey,
+							global.dlpanda,
+							global.freeimageToken,
+						].filter((k) => typeof k === 'string' && k.length >= 4);
+						for (let key of secretKeys) {
+							text = text.split(key).join('#HIDDEN#');
+						}
 						if (e.name)
 							for (let [jid] of global.owner.filter(([number, _, isDeveloper]) => isDeveloper && number)) {
 								let data = (await conn.onWhatsApp(jid))[0] || {};
@@ -322,7 +368,7 @@ export async function handler(chatUpdate) {
 		}
 
 		try {
-			await (await import(`./lib/print.js`)).default(m, this);
+			await printMessage(m, this);
 		} catch (e) {
 			console.log(m, m.quoted, e);
 		}
@@ -442,6 +488,7 @@ global.dfail = (type, m, conn) => {
 	let msg = {
 		rowner: 'Only Developer - Command ini hanya untuk developer bot',
 		owner: 'Only Owner - Command ini hanya untuk owner bot',
+		mods: 'Only Moderator - Command ini hanya untuk moderator bot',
 		premium: 'Only Premium - Command ini hanya untuk pengguna premium',
 		group: 'Group Chat - Command ini hanya bisa dipakai di dalam grup',
 		private: 'Private Chat - Command ini hanya bisa dipakai di private chat',

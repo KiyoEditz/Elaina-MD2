@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 let handler = async (m, { text }) => {
     let country = text ? encodeURIComponent(text.trim()) : 'indonesia';
     try {

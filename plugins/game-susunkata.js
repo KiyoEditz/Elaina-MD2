@@ -1,3 +1,5 @@
+// [NOTE] Plugin ini menggunakan API pihak ketiga (global.API(...)).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 import fs from 'fs';
 let timeout = 60000
 let poin = 400

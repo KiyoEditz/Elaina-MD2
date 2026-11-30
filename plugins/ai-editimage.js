@@ -12,7 +12,8 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 	m.reply(global.wait || '_*Sedang memproses editan gambar dengan AI...*_');
 
 	try {
-		const apiKey = global.geminiKey || process.env.GEMINI_API_KEY || 'AIzaSyCGycrkgySg3r0BcOi-BNQuQ1BBZUplbmc';
+		const apiKey = global.geminiKey || process.env.GEMINI_API_KEY || '';
+		if (!apiKey) throw new Error('GEMINI_API_KEY belum diisi di file .env');
 		const genAI = new GoogleGenerativeAI(apiKey);
 
 		let imgData = await q.download();
@@ -40,24 +41,33 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 			});
 			response = await model.generateContent(contents);
 		} catch (genErr) {
-			// Jika image generation dibatasi / quota 0, fallback ke gemini-2.5-flash multimodal vision
+			// Jika image generation dibatasi / quota 0, fallback ke multimodal vision advisor
 			if (/Quota exceeded|429|limit: 0|not found|404/i.test(genErr?.message)) {
-				const visionModel = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-				const visionRes = await visionModel.generateContent([
-					{
-						inlineData: {
-							mimeType: cleanMime,
-							data: base64Image
-						}
-					},
-					`Analisis gambar ini dan jelaskan secara detail saran langkah edit sesuai permintaan: "${text}". Berikan juga prompt alternatif yang dapat digunakan pada generator gambar AI.`
-				]);
-				const visionText = visionRes.response.text();
-				await conn.sendMessage(m.chat, {
-					text: `🎨 *AI IMAGE EDIT ADVISOR (Gemini 2.5 Flash)*\n\n${visionText}\n\n> ℹ️ *Catatan:* Direct image editing memerlukan API key Google AI Studio dengan kuota image generation aktif di config.js.`,
-				}, { quoted: m });
-				await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
-				return;
+				const visionCandidates = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
+				let visionText = '';
+				for (const vm of visionCandidates) {
+					try {
+						const visionModel = genAI.getGenerativeModel({ model: vm });
+						const visionRes = await visionModel.generateContent([
+							{
+								inlineData: {
+									mimeType: cleanMime,
+									data: base64Image
+								}
+							},
+							`Analisis gambar ini dan jelaskan secara detail saran langkah edit sesuai permintaan: "${text}". Berikan juga prompt alternatif yang dapat digunakan pada generator gambar AI.`
+						]);
+						visionText = visionRes.response.text();
+						if (visionText) break;
+					} catch { }
+				}
+				if (visionText) {
+					await conn.sendMessage(m.chat, {
+						text: `🎨 *AI IMAGE EDIT ADVISOR (Gemini Vision)*\n\n${visionText}\n\n> ℹ️ *Catatan:* Google telah menghentikan kuota Image Generation pada Free Tier (limit: 0). Untuk generate/edit gambar langsung, aktifkan billing Google Cloud (Pay-as-you-go) di Google AI Studio.`,
+					}, { quoted: m });
+					await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
+					return;
+				}
 			}
 			throw genErr;
 		}

@@ -1,3 +1,5 @@
+// [NOTE] Plugin ini menggunakan API pihak ketiga (api.siputzx.my.id).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 import axios from 'axios';
 import WSF from 'wa-sticker-formatter';
 

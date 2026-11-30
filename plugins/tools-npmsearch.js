@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 let handler = async (m, { text, usedPrefix, command }) => {
     if (!text) throw `Masukkan nama package NPM yang ingin dicari!\n\nContoh:\n*${usedPrefix + command} baileys*`;
     let res = await fetch(`https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(text.trim())}`);

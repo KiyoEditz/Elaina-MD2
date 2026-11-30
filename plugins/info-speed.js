@@ -30,9 +30,9 @@ let handler = async (m) => {
 	m.reply(cap);
 };
 
-handler.help = ['ping'];
+handler.help = ['os', 'serverinfo'];
 handler.tags = ['info'];
-handler.command = ['ping', 'speed', 'os'];
+handler.command = ['os', 'serverinfo', 'sysinfo'];
 
 export default handler;
 

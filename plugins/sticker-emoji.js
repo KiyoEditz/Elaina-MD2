@@ -1,6 +1,4 @@
 import { sticker } from '../lib/sticker.js';
-import fetch from 'node-fetch';
-
 let handler = async (m, { usedPrefix, conn, args, command }) => {
   let er = `_Masukkan emoji_\n\n` +
           `_Contoh:_\n` +
@@ -62,7 +60,7 @@ let handler = async (m, { usedPrefix, conn, args, command }) => {
     let emojiUrl = `https://emojicdn.elk.sh/${encodeURIComponent(emo)}?style=${template}`;
     let res = await fetch(emojiUrl);
     if (!res.ok) throw new Error('Gagal mengambil gambar emoji');
-    let buffer = await res.buffer();
+    let buffer = Buffer.from(await res.arrayBuffer());
     let stik = await sticker(buffer, false, global.packname, global.author);
     if (stik) {
       await conn.sendMessage(m.chat, { sticker: stik }, { quoted: m });

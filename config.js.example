@@ -1,7 +1,31 @@
 import { watchFile, unwatchFile, readFileSync, existsSync } from 'fs';
 import chalk from 'chalk';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import moment from 'moment-timezone';
+
+function loadEnv(envPath = '.env') {
+	if (!existsSync(envPath)) return;
+	if (typeof process.loadEnvFile === 'function') {
+		try {
+			process.loadEnvFile(envPath);
+			return;
+		} catch {}
+	}
+	const lines = readFileSync(envPath, 'utf8').split(/\r?\n/);
+	for (const line of lines) {
+		const trimmed = line.trim();
+		if (!trimmed || trimmed.startsWith('#')) continue;
+		const eqIdx = trimmed.indexOf('=');
+		if (eqIdx === -1) continue;
+		const key = trimmed.slice(0, eqIdx).trim();
+		let val = trimmed.slice(eqIdx + 1).trim();
+		if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+			val = val.slice(1, -1);
+		}
+		if (key && !(key in process.env)) process.env[key] = val;
+	}
+}
+loadEnv();
 
 function pickRandom(list) {
 	return list[Math.floor(list.length * Math.random())];
@@ -9,13 +33,11 @@ function pickRandom(list) {
 global.pickRandom = pickRandom;
 
 // Owner & Numbers
-global.owner = [
-	['628xxxxxxxxxx', 'OwnerName', true],
-];
+global.owner = [['628xxxxxxxxxx', 'OwnerName', true]];
 global.numberowner = '628xxxxxxxxxx';
 global.nameowner = 'OwnerName';
 global.name = 'OwnerName';
-global.pairingNumber = 6281234567890; // Ganti dengan nomor WhatsApp bot untuk pairing code
+global.pairingNumber = 6281234567890;
 
 // Bot Details & Watermark
 global.namebot = 'Elaina-MD';
@@ -42,19 +64,34 @@ global.wait = '_*Tunggu sedang di proses...*_';
 global.eror = '_*Server Error*_';
 
 // Optional External Data Files
-global.mods = existsSync('./src/mods.json') ? JSON.parse(readFileSync('./src/mods.json')) : [];
-global.prems = existsSync('./src/premium.json') ? JSON.parse(readFileSync('./src/premium.json')) : [];
-global.link = existsSync('./src/grouplink.json') ? JSON.parse(readFileSync('./src/grouplink.json')) : [];
+global.mods = existsSync('./src/mods.json') ? JSON.parse(readFileSync('./src/mods.json', 'utf8')) : [];
+global.prems = existsSync('./src/premium.json') ? JSON.parse(readFileSync('./src/premium.json', 'utf8')) : [];
+global.link = existsSync('./src/grouplink.json') ? JSON.parse(readFileSync('./src/grouplink.json', 'utf8')) : [];
 global.group = global.link.map((v, i) => `Group ${i + 1}\n${v}`).join('\n\n');
 
-// API Keys & Prefixes (Isi dengan API Key Anda sendiri)
-global.lann = 'YOUR_BETABOTZ_API_KEY'; // BetaBotz
-global.btc = 'YOUR_BOTCAHX_API_KEY'; // Botcahx
-global.geminiKey = 'YOUR_GEMINI_API_KEY'; // Google Gemini (https://aistudio.google.com/)
-global.lolkey = 'YOUR_LOLHUMAN_API_KEY'; // LOLHuman (https://api.lolhuman.xyz/)
-global.alya = 'YOUR_ALYACHAN_API_KEY'; // AlyaChan (https://api.alyachan.dev/)
-global.claudeKey = 'YOUR_CLAUDE_API_KEY'; // Anthropic Claude (sk-ant-api03-...)
-global.anthropicKeys = []; // Cadangan API keys Claude
+// API Keys & Tokens — Konfigurasi seluruh API Key di file .env (lihat .env.example)
+global.lann = process.env.BETABOTZ_API_KEY || '';
+global.lannYta = process.env.BETABOTZ_YTA_KEY || global.lann;
+global.lannYtv = process.env.BETABOTZ_YTV_KEY || global.lann;
+global.btc = process.env.BOTCAHX_API_KEY || '';
+global.geminiKey = process.env.GEMINI_API_KEY || '';
+global.gemini = global.geminiKey;
+global.lolkey = process.env.LOLHUMAN_API_KEY || '';
+global.alya = process.env.ALYACHAN_API_KEY || '';
+global.gdriveKey = process.env.GDRIVE_API_KEY || '';
+global.dlpanda = process.env.DLPANDA_TOKEN || '';
+global.freeimageToken = process.env.FREEIMAGE_TOKEN || '';
+global.caliph = process.env.CALIPH_API_KEY || '';
+global.zahwa = process.env.ZAHWA_API_KEY || '';
+global.claudeKey = process.env.CLAUDE_API_KEY || '';
+global.anthropicKeys = (process.env.ANTHROPIC_BACKUP_KEYS || '')
+	.split(',')
+	.map((k) => k.trim())
+	.filter(Boolean);
+global.anthropic = global.anthropicKeys;
+
+global.ephemeral = 86400;
+global.ram_usage = 1500 * 1024 * 1024;
 
 global.APIs = {
 	nrtm: 'https://nurutomo.herokuapp.com',
@@ -68,14 +105,14 @@ global.APIs = {
 };
 
 global.APIKeys = {
-	'https://api.zeks.xyz': 'YOUR_API_KEY',
-	'https://api.xteam.xyz': 'YOUR_API_KEY',
-	'http://api.lolhuman.xyz': 'YOUR_API_KEY',
-	'https://api.lolhuman.xyz': 'YOUR_API_KEY',
-	'https://api.vhtear.com': 'YOUR_API_KEY',
-	'https://api.betabotz.eu.org': 'YOUR_API_KEY',
-	'https://api.botcahx.eu.org': 'YOUR_API_KEY',
-	'https://api.alyachan.dev/': 'YOUR_API_KEY',
+	'https://api.zeks.xyz': process.env.ZEKS_API_KEY || '',
+	'https://api.xteam.xyz': process.env.XTEAM_API_KEY || '',
+	'http://api.lolhuman.xyz': global.lolkey,
+	'https://api.lolhuman.xyz': global.lolkey,
+	'https://api.vhtear.com': process.env.VHTEAR_API_KEY || '',
+	'https://api.betabotz.eu.org': global.lann,
+	'https://api.botcahx.eu.org': global.btc,
+	'https://api.alyachan.dev/': global.alya,
 };
 
 global.API = (name, path = '/', query = {}, apikeyqueryname) =>
@@ -91,27 +128,21 @@ global.API = (name, path = '/', query = {}, apikeyqueryname) =>
 		  )
 		: '');
 
-// UI Decorations & Symbols
 global.htjava = pickRandom(['乂', '❏', '⫹⫺', '⎔', '✦', '⭔', '⬟']);
 global.pmenus = pickRandom(['乂', '◈', '➭', 'ଓ', '⟆•', '⳻', '•', '↬', '◈', '⭑', 'ᯬ', '◉', '᭻', '»', '〆', '々', '✗', '♪']);
 global.dtu = 'ɪɴꜱᴛᴀɢʀᴀᴍ';
 global.urlnya = '-';
 global.dtc = 'ᴄᴀʟʟ ᴏᴡɴᴇʀ';
 global.phn = '+62 8xx-xxxx-xxxx';
-
-// Readmore character
 global.readMore = String.fromCharCode(8206).repeat(4001);
-
-// Leveling & Multiplier
 global.multiplier = 69;
 
-// Time, Date & Greetings
 let wibh = moment.tz('Asia/Jakarta').format('HH');
 let wibm = moment.tz('Asia/Jakarta').format('mm');
 let wibs = moment.tz('Asia/Jakarta').format('ss');
 let wktuwib = `${wibh} H ${wibm} M ${wibs} S`;
 
-let d = new Date(new Date() + 3600000);
+let d = new Date(Date.now() + 3600000);
 let locale = 'id';
 let weton = ['Pahing', 'Pon', 'Wage', 'Kliwon', 'Legi'][Math.floor(d / 84600000) % 5];
 let week = d.toLocaleDateString(locale, { weekday: 'long' });
@@ -121,6 +152,7 @@ let date = d.toLocaleDateString(locale, {
 	year: 'numeric',
 });
 
+global.weton = weton;
 global.botdate = `⫹⫺ Day's: ${week} ${date}`;
 global.bottime = `ᴛɪᴍᴇ: ${wktuwib}`;
 
@@ -144,5 +176,5 @@ let file = fileURLToPath(import.meta.url);
 watchFile(file, () => {
 	unwatchFile(file);
 	console.log(chalk.redBright("Update 'config.js'"));
-	import(`${file}?update=${Date.now()}`);
+	import(`${pathToFileURL(file).href}?update=${Date.now()}`);
 });

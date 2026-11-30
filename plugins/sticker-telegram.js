@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 const fetchStickers = async (query) => {
     const token = process.env.TELEGRAM_TOKEN;
     if (!token) {

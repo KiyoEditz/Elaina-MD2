@@ -13,7 +13,8 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 	m.reply('_*Sedang memproses perubahan warna kulit (Putih)...*_');
 
 	try {
-		const apiKey = global.geminiKey || process.env.GEMINI_API_KEY || 'AIzaSyCGycrkgySg3r0BcOi-BNQuQ1BBZUplbmc';
+		const apiKey = global.geminiKey || process.env.GEMINI_API_KEY || '';
+		if (!apiKey) throw new Error('GEMINI_API_KEY belum diisi di file .env');
 		const genAI = new GoogleGenerativeAI(apiKey);
 
 		let imgData = await q.download();

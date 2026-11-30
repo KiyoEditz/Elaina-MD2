@@ -4,7 +4,8 @@ import * as cheerio from 'cheerio';
 let handler = async (m, { conn, text, args, command, usedPrefix }) => {
   if (!text) throw `Mana link TikTok-nya Kak?\nContoh: ${usedPrefix + command} https://vt.tiktok.com/xxxx/`;
 
-  let url = `https://dlpanda.com/id?url=${encodeURIComponent(text)}&token=G7eRpMaa`;
+  const dlpandaToken = global.dlpanda || process.env.DLPANDA_TOKEN || '';
+  let url = `https://dlpanda.com/id?url=${encodeURIComponent(text)}&token=${encodeURIComponent(dlpandaToken)}`;
 
   try {
     m.reply('_Sedang memproses gambar TikTok..._');

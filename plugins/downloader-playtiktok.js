@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 const handler = async (m, { conn, args, usedPrefix, command }) => {
     if (!args[0]) return m.reply(`Masukkan query!\nContoh:\n${usedPrefix + command} haikyuu edit`);
 

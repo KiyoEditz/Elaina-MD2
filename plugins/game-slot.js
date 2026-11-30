@@ -55,7 +55,7 @@ masukan jumlah xp taruhan?
     }
     users.lastslot = new Date * 1
     let name = await conn.getName(m.sender)
-    let fakemsg = { key: { fromMe: false, participant: `0@s.whatsapp.net`, ...(false ? { remoteJid: "17608914335-1625305606@g.us" } : {}) }, message: { "extendedTextMessage": { "text": `${end}\n• ${name}`, "title": 'Elaina-MD' } } }
+    let fakemsg = { key: { fromMe: false, participant: `0@s.whatsapp.net` }, message: { "extendedTextMessage": { "text": `${end}\n• ${name}`, "title": 'Elaina-MD' } } }
     return await conn.reply(m.chat,
         `
   🎰 | *SLOTS* 

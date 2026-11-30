@@ -8,44 +8,41 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 	await conn.sendMessage(m.chat, { react: { text: '✨', key: m.key } });
 
 	try {
-		const apiKey = global.geminiKey || process.env.GEMINI_API_KEY || 'AIzaSyCGycrkgySg3r0BcOi-BNQuQ1BBZUplbmc';
+		const apiKey = global.geminiKey || process.env.GEMINI_API_KEY || '';
+		if (!apiKey) throw new Error('GEMINI_API_KEY belum diisi di file .env');
 		const genAI = new GoogleGenerativeAI(apiKey);
 
 		const systemPrompt = `Kamu adalah Elaina, penyihir pengelana (The Wandering Witch) dan asisten AI terbaik. 
 Karaktermu cerdas, anggun, sedikit narsis dengan cara yang menggemaskan, sopan, manis, dan suka membantu. 
 Gunakan bahasa Indonesia yang santai, ekspresif, dan sesekali gunakan sentuhan penyihir atau emoji magis seperti ✨🪄.`;
 
-		let model;
-		try {
-			model = genAI.getGenerativeModel({
-				model: 'gemini-2.5-flash',
-				systemInstruction: systemPrompt
-			});
-		} catch {
+		const candidateModels = [
+			'gemini-3.8-flash',
+			'gemini-3.7-flash',
+			'gemini-3.6-flash',
+			'gemini-3.5-flash',
+			'gemini-flash-latest',
+			'gemini-2.5-flash',
+			'gemini-1.5-flash'
+		];
+
+		let response = '';
+		let lastErr;
+		for (const mName of candidateModels) {
 			try {
-				model = genAI.getGenerativeModel({
-					model: 'gemini-3.5-flash',
+				const model = genAI.getGenerativeModel({
+					model: mName,
 					systemInstruction: systemPrompt
 				});
-			} catch {
-				try {
-					model = genAI.getGenerativeModel({
-						model: 'gemini-flash-latest',
-						systemInstruction: systemPrompt
-					});
-				} catch {
-					model = genAI.getGenerativeModel({
-						model: 'gemini-1.5-flash',
-						systemInstruction: systemPrompt
-					});
-				}
+				const result = await model.generateContent(text);
+				response = result.response.text();
+				if (response) break;
+			} catch (err) {
+				lastErr = err;
 			}
 		}
 
-		const result = await model.generateContent(text);
-		const response = result.response.text();
-
-		if (!response) throw new Error('Response kosong dari Elaina AI.');
+		if (!response) throw (lastErr || new Error('Response kosong dari Elaina AI.'));
 
 		await conn.sendMessage(
 			m.chat,

@@ -231,7 +231,7 @@ let handler = async (m, { conn, usedPrefix: _p, args }) => {
 		let { exp = 0, limit = 20, level = 0, registered = false, role = 'Novice', name: namaa } = user;
 		let { min, xp, max } = levelling.xpRange(level, global.multiplier || 38);
 		let name = namaa || conn.getName(m.sender) || m.pushName || 'User';
-		let d = new Date(new Date() + 3600000);
+		let d = new Date(Date.now() + 3600000);
 		let locale = 'id';
 		let weton = ['Pahing', 'Pon', 'Wage', 'Kliwon', 'Legi'][Math.floor(d / 84600000) % 5];
 		let week = d.toLocaleDateString(locale, { weekday: 'long' });
@@ -247,15 +247,7 @@ let handler = async (m, { conn, usedPrefix: _p, args }) => {
 		});
 
 		let _uptime = process.uptime() * 1000;
-		let _muptime;
-		if (process.send) {
-			process.send('uptime');
-			_muptime =
-				(await new Promise((resolve) => {
-					process.once('message', resolve);
-					setTimeout(resolve, 1000);
-				})) * 1000;
-		}
+		let _muptime = _uptime;
 
 		conn.menu = conn.menu ? conn.menu : {};
 		let muptime = clockString(_muptime);
@@ -471,7 +463,7 @@ handler.help = [
 	'info',
 ].map((v) => 'menu ' + v);
 handler.tags = ['menuringkas'];
-handler.command = /^(menu|help|\?)$/i;
+handler.command = /^(menu|\?)$/i;
 handler.exp = 3;
 
 export default handler;

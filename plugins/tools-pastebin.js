@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 const handler = async (m, { args, usedPrefix, command }) => {
     const link = args[0]?.trim();
     if (!link) {

@@ -1,6 +1,3 @@
-
-
-import fetch from 'node-fetch';
 let timeout = 120000
 let poin = 500
 let tiketcoin = 1

@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 async function translateText(text, targetLang = 'id') {
     // Coba MyMemory
     try {

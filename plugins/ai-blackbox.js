@@ -1,6 +1,4 @@
 import { randomBytes, randomUUID } from 'crypto';
-import fetch from 'node-fetch';
-
 let handler = async (m, { conn, text, usedPrefix, command }) => {
 	if (!text) return m.reply(`Masukkan pertanyaan untuk Blackbox AI!\n\n*Contoh:* ${usedPrefix + command} buatkan kode function quicksort di JavaScript`);
 

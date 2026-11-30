@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 let handler = async (m, { text, usedPrefix, command }) => {
     if (!text) {
         throw `Penggunaan:\n*${usedPrefix + command} <nama kota>*\n\nContoh:\n*${usedPrefix + command} Jakarta*`;

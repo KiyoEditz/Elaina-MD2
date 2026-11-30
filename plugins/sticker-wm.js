@@ -14,10 +14,9 @@ let handler = async (m, { conn, text }) => {
   } catch (e) {
     console.error(e)
     if (Buffer.isBuffer(e)) stiker = e
-  } finally {
-    if (stiker) conn.sendFile(m.chat, stiker, 'wm.webp', '', m, false, { asSticker: true })
-    else throw 'Conversion failed'
   }
+  if (stiker) await conn.sendFile(m.chat, stiker, 'wm.webp', '', m, false, { asSticker: true })
+  else throw 'Conversion failed'
 }
 handler.help = ['wm <packname|author>']
 handler.tags = ['stickerprems', 'premium']

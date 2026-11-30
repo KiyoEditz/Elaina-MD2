@@ -1,3 +1,5 @@
+// [NOTE] Plugin ini menggunakan API pihak ketiga (api.siputzx.my.id).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 import { format } from 'util';
 import { spawn } from 'child_process';
 import fs from 'fs';

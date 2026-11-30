@@ -11,7 +11,8 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
     return m.reply(`• *Example:* ${usedPrefix + command} halo gemini`);
   }
 
-  const apiKey = global.geminiKey || process.env.GEMINI_API_KEY || 'AIzaSyCGycrkgySg3r0BcOi-BNQuQ1BBZUplbmc';
+  const apiKey = global.geminiKey || process.env.GEMINI_API_KEY || '';
+  if (!apiKey) return m.reply('GEMINI_API_KEY belum diisi di file .env (ambil di https://aistudio.google.com/apikey)');
   const genAI = new GoogleGenerativeAI(apiKey);
 
   let q = m.quoted ? m.quoted : m;
@@ -25,26 +26,31 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
     let responseText = '';
     let thumbUrl = 'https://telegra.ph/file/4bae3d5130aabcbe94588.jpg';
 
+    const candidateModels = [
+      'gemini-3.8-flash',
+      'gemini-3.7-flash',
+      'gemini-3.6-flash',
+      'gemini-3.5-flash',
+      'gemini-flash-latest',
+      'gemini-2.5-flash',
+      'gemini-1.5-flash'
+    ];
+
     if (!mime) {
-      // Mode teks: coba gemini-2.5-flash, fallback ke gemini-3.5-flash dan gemini-1.5-flash
-      let model;
-      try {
-        model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-        const result = await model.generateContent(text);
-        responseText = result.response.text();
-      } catch (err) {
+      // Mode teks: iterasi model yang didukung
+      let lastErr;
+      for (const mName of candidateModels) {
         try {
-          model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash' });
+          const model = genAI.getGenerativeModel({ model: mName });
           const result = await model.generateContent(text);
           responseText = result.response.text();
-        } catch {
-          model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-          const result = await model.generateContent(text);
-          responseText = result.response.text();
+          if (responseText) break;
+        } catch (err) {
+          lastErr = err;
         }
       }
 
-      if (!responseText) throw new Error('Response kosong dari Gemini API.');
+      if (!responseText) throw (lastErr || new Error('Response kosong dari Gemini API.'));
 
       await conn.sendMessage(m.chat, {
         text: responseText,
@@ -76,25 +82,20 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
         }
       };
 
-      // Model multimodal (teks + gambar)
-      let model;
-      try {
-        model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-        const result = await model.generateContent([imagePart, text]);
-        responseText = result.response.text();
-      } catch {
+      // Model multimodal (teks + gambar): iterasi model
+      let lastErr;
+      for (const mName of candidateModels) {
         try {
-          model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+          const model = genAI.getGenerativeModel({ model: mName });
           const result = await model.generateContent([imagePart, text]);
           responseText = result.response.text();
-        } catch {
-          model = genAI.getGenerativeModel({ model: 'gemini-1.5-pro' });
-          const result = await model.generateContent([imagePart, text]);
-          responseText = result.response.text();
+          if (responseText) break;
+        } catch (err) {
+          lastErr = err;
         }
       }
 
-      if (!responseText) throw new Error('Response kosong dari Gemini Vision API.');
+      if (!responseText) throw (lastErr || new Error('Response kosong dari Gemini Vision API.'));
 
       // Upload untuk thumbnail externalAdReply jika memungkinkan
       try {

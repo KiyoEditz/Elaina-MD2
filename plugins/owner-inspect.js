@@ -16,7 +16,7 @@ const handler = async (m, { conn }) => {
 
   const mediaTypes = ['imageMessage', 'videoMessage', 'audioMessage', 'documentMessage', 'stickerMessage']
 
-  const fileContent = `const { downloadMediaMessage } = require("baileys")
+  const fileContent = `import { downloadMediaMessage } from 'baileys'
 
 const raw = ${JSON.stringify(rawMsg, null, 2)}
 

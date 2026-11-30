@@ -1,4 +1,3 @@
-import fetch from 'node-fetch';
 import { randomBytes, randomUUID } from 'crypto';
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {

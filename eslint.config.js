@@ -4,6 +4,9 @@ import { defineConfig } from 'eslint/config';
 
 export default defineConfig([
 	{
+		ignores: ['node_modules/**', 'sessions/**', 'data/**', 'tmp/**', 'src/**', 'api/**'],
+	},
+	{
 		files: ['**/*.{js,mjs,cjs}'],
 
 		languageOptions: {
@@ -19,6 +22,10 @@ export default defineConfig([
 		rules: {
 			'no-undef': 'off',
 			'no-empty': 'off',
+			'no-case-declarations': 'warn',
+			'no-async-promise-executor': 'warn',
+			'no-useless-escape': 'warn',
+			'no-useless-catch': 'warn',
 			'no-unused-vars': [
 				'warn',
 				{

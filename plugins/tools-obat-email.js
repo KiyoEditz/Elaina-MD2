@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 let handler = async (m, { conn, args, usedPrefix, command }) => {
     if (['cariobat', 'obat', 'sakit', 'penyakit'].includes(command)) {
         if (!args[0]) {

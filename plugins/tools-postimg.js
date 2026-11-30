@@ -1,6 +1,4 @@
 import * as cheerio from 'cheerio';
-import fetch from 'node-fetch';
-
 async function postimg(buffer) {
     const boundary = '----WebKitFormBoundary' + Math.random().toString(36).substring(2);
     const bodyParts = [

@@ -1,7 +1,5 @@
-
-
-import fetch from 'node-fetch';
-
+// [NOTE] Plugin ini menggunakan API pihak ketiga (global.API(...)).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 let timeout = 120000
 let poin = 1000
 let tiketcoin = 1

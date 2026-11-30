@@ -1,4 +1,5 @@
-import fetch from 'node-fetch';
+// [NOTE] Plugin ini menggunakan API pihak ketiga (api.siputzx.my.id).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 import { sticker } from '../lib/sticker.js';
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {

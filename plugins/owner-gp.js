@@ -1,22 +1,15 @@
-import cp, { exec as _exec } from 'child_process';
-import { promisify } from 'util';
-let exec = promisify(_exec).bind(cp);
+import fs from 'fs';
+import path from 'path';
 
-let handler = async (m, { usedPrefix, command, text }) => {
-	let ar = Object.keys(plugins);
+let handler = async (m, { usedPrefix, command, text, __dirname }) => {
+	let ar = Object.keys(global.plugins);
 	let ar1 = ar.map((v) => v.replace('.js', ''));
-	if (!text) throw `uhm.. where the text?\n\nexample:\n${usedPrefix + command} info`;
-	if (!ar1.includes(text)) return m.reply(`*🗃️ NOT FOUND!*\n==================================\n\n${ar1.map((v) => ' ' + v).join`\n`}`);
-	let o;
-	try {
-		o = await exec('cat plugins/' + text + '.js');
-	} catch (e) {
-		o = e;
-	} finally {
-		let { stdout, stderr } = o;
-		if (stdout.trim()) m.reply(stdout);
-		if (stderr.trim()) m.reply(stderr);
-	}
+	if (!text) throw `uhm.. where the text?\n\nexample:\n${usedPrefix + command} main-menu`;
+	let cleanName = path.basename(text).replace(/\.js$/i, '');
+	if (!ar1.includes(cleanName)) return m.reply(`*🗃️ NOT FOUND!*\n==================================\n\n${ar1.map((v) => ' ' + v).join('\n')}`);
+	const filePath = path.join(__dirname, `${cleanName}.js`);
+	if (!fs.existsSync(filePath)) throw `File plugins/${cleanName}.js tidak ditemukan.`;
+	m.reply(fs.readFileSync(filePath, 'utf8'));
 };
 handler.help = ['getplugin'].map((v) => v + ' <text>');
 handler.tags = ['owner'];

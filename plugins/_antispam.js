@@ -31,14 +31,15 @@ function extractFeatures(text, history, now) {
 
 let handler = (m) => m;
 
-handler.before = async function (m, { conn }) {
+handler.before = async function (m, { conn, isAdmin, isBotAdmin, isOwner }) {
 	if (!m.isGroup || !m.text) return;
 
-	let chat = db.data.chats[m.chat];
-	let user = db.data.users[m.sender];
+	let chat = global.db.data.chats[m.chat];
+	let user = global.db.data.users[m.sender];
+	if (!chat || !user) return;
 
 	if (!chat.antispam) return;
-	if (m.isAdmin || m.isBotAdmin) return;
+	if (isAdmin || isOwner || !isBotAdmin) return;
 
 	const now = Date.now();
 

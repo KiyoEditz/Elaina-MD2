@@ -1,4 +1,5 @@
-import fetch from 'node-fetch';
+// [NOTE] Plugin ini menggunakan API pihak ketiga (api.betabotz.eu.org).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 import { randomBytes, randomUUID } from 'crypto';
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
@@ -43,7 +44,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 	if (!responseText) {
 		try {
 			const apiKey = global.lann || global.APIKeys?.['https://api.betabotz.eu.org'] || global.btc;
-			const res = await fetch(`https://api.betabotz.eu.org/api/search/openai-chat?text=${encodeURIComponent(text)}&apikey=${apiKey}`);
+			const res = await fetch(`https://api.betabotz.eu.org/api/search/openai-chat?text=${encodeURIComponent(text)}&apikey=${apiKey}`, { signal: AbortSignal.timeout(15000) });
 			if (res.ok) {
 				const json = await res.json();
 				if (json.status && (json.message || json.result)) {

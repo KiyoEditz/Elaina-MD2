@@ -1,4 +1,3 @@
-import fetch from 'node-fetch';
 import * as cheerio from 'cheerio';
 
 const handler = async (m, { conn, text, usedPrefix, command }) => {

@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 let handler = async (m, { text, usedPrefix, command }) => {
     if (!text) throw `_Masukkan nama daerah atau kota!_\n\nContoh:\n*${usedPrefix + command} sukabumi*`;
 

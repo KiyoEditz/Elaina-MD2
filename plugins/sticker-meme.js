@@ -1,3 +1,5 @@
+// [NOTE] Plugin ini menggunakan API pihak ketiga (global.API(...)).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 import uploadFile from '../lib/uploadFile.js';
 import { UguuSe } from '../lib/uploadImage.js';
 import { sticker } from '../lib/sticker.js';

@@ -23,23 +23,32 @@ import { makeWASocket, protoType, serialize } from './lib/simple.js';
 import chalk from 'chalk';
 import pino from 'pino';
 import syntaxerror from 'syntax-error';
-import Database from 'better-sqlite3';
 import { initDatabase, loadDatabase as loadSqliteDatabase, saveDatabase as saveSqliteDatabase, migrateFromBackup } from './lib/sqliteDatabase.js';
 
 import useSQLiteAuthState from './lib/useSQLite.js';
 
-import { Browsers, fetchLatestWaWebVersion, makeCacheableSignalKeyStore } from 'baileys';
+import { Browsers, fetchLatestWaWebVersion, jidNormalizedUser, makeCacheableSignalKeyStore } from 'baileys';
 
 protoType();
 serialize();
 
 const __dirname = global.__dirname(import.meta.url);
 
+global.opts = {};
+global.timestamp = { start: new Date() };
 global.prefix = new RegExp('^[' + '‎xzXZ/i!#$%+£¢€¥^°=¶∆×÷π√✓©®:;?&.\\-'.replace(/[|\\{}[\]()^$+*?.-]/g, '\\$&') + ']');
 global.db = {
 	sqlite: null,
 	data: null,
+	async read() {
+		global.loadDatabase();
+		return global.db.data;
+	},
+	async write() {
+		global.saveDatabase();
+	},
 };
+global.DATABASE = global.db;
 
 global.loadDatabase = function () {
 	if (!global.db.sqlite) {
@@ -75,8 +84,12 @@ global.saveDatabase = function () {
 };
 loadDatabase();
 
-const { state, saveCreds } = await useSQLiteAuthState('sessions');
-const { version } = await fetchLatestWaWebVersion();
+const { state, saveCreds, db: sessionDB } = await useSQLiteAuthState('sessions');
+const { version, isLatest } = await fetchLatestWaWebVersion().catch(() => ({
+	version: [2, 3000, 1048092860],
+	isLatest: false,
+}));
+console.log(chalk.green(`Using WA Web v${version.join('.')}, isLatest: ${isLatest}`));
 const connectionOptions = {
 	auth: {
 		creds: state.creds,
@@ -93,33 +106,56 @@ const connectionOptions = {
 	keepAliveIntervalMs: 30_000,
 	retryRequestDelayMs: 250,
 	maxMsgRetryCount: 5,
-	cachedGroupMetadata: (jid) => conn.chats[jid],
+	getMessage: async (key) => {
+		if (key?.remoteJid) jidNormalizedUser(key.remoteJid);
+		let msg = await (global.conn?.loadMessage ? global.conn.loadMessage(key.id) : null);
+		return msg?.message || '';
+	},
+	cachedGroupMetadata: (jid) => global.conn?.chats?.[jid],
 };
 
-global.conn = makeWASocket(connectionOptions);
-
-// Sinkronkan cache Dual-JID dari database ke memori socket
-if (global.db?.data?.lid && global.conn?.isLid) {
-	for (const [lid, jid] of Object.entries(global.db.data.lid)) {
-		global.conn.isLid.set(lid, jid);
-		if (global.conn.isPn) global.conn.isPn.set(jid, lid);
+function syncDualJidCache(sock) {
+	if (global.db?.data?.lid && sock?.isLid) {
+		for (const [lid, jid] of Object.entries(global.db.data.lid)) {
+			sock.isLid.set(lid, jid);
+			if (sock.isPn) sock.isPn.set(jid, lid);
+		}
 	}
 }
+
+global.conn = makeWASocket(connectionOptions);
+syncDualJidCache(global.conn);
 
 if (!conn.authState.creds.registered) {
+	let phoneNumber = global.pairingNumber ? global.pairingNumber.toString().replace(/[^0-9]/g, '') : '';
+	if (phoneNumber.startsWith('0')) phoneNumber = '62' + phoneNumber.slice(1);
 	console.log(chalk.bgWhite(chalk.blue('Generating code...')));
-	try {
-		setTimeout(async () => {
-			let code = await conn.requestPairingCode(global.pairingNumber);
+	const requestPairing = async (retry = 0) => {
+		const activeConn = global.conn || conn;
+		if (activeConn?.authState?.creds?.registered) return;
+		try {
+			let code = await activeConn.requestPairingCode(phoneNumber);
 			code = code?.match(/.{1,4}/g)?.join('-') || code;
 			console.log(chalk.black(chalk.bgGreen(`Your Pairing Code : `)), chalk.black(chalk.white(code)));
-		}, 3000);
-	} catch (e) {
-		console.log(e);
-		fs.rmSync('./sessions', { recursive: true, force: true });
-		parentPort.postMessage('restart');
-	}
+		} catch (e) {
+			if (retry < 5) {
+				console.log(chalk.yellow(`Waiting for connection to be ready, retrying pairing code in 3s (${retry + 1}/5)...`));
+				setTimeout(() => requestPairing(retry + 1), 3000);
+			} else {
+				console.error('Failed to get pairing code:', e);
+				try {
+					sessionDB?.close();
+				} catch {}
+				fs.rmSync('./sessions', { recursive: true, force: true });
+				if (parentPort) parentPort.postMessage('restart');
+				else process.exit(1);
+			}
+		}
+	};
+	setTimeout(() => requestPairing(), 3000);
 }
+
+if (!fs.existsSync('./tmp')) fs.mkdirSync('./tmp', { recursive: true });
 
 if (global.db) {
 	setInterval(() => {
@@ -127,12 +163,52 @@ if (global.db) {
 			global.saveDatabase();
 		}
 
-		if ((global.support || {}).find) {
-			const tmp = [tmpdir(), 'tmp'];
-			tmp.forEach((filename) => spawn('find', [filename, '-amin', '3', '-type', 'f', '-delete']));
-		}
+		// Cross-platform tmp cleanup (files older than 10 minutes)
+		try {
+			const now = Date.now();
+			for (const file of fs.readdirSync('./tmp')) {
+				if (file === '.file' || file === '.gitkeep') continue;
+				const full = join('./tmp', file);
+				const stat = fs.statSync(full);
+				if (stat.isFile() && now - stat.mtimeMs > 10 * 60 * 1000) {
+					fs.unlinkSync(full);
+				}
+			}
+		} catch {}
 	}, 5000);
 }
+
+// Auto restart saat RAM penuh (disamakan dengan Elaina-MD) + batas cache conn.chats
+const ramCheck = setInterval(() => {
+	const ramUsage = process.memoryUsage().rss;
+	const maxRam = global.ram_usage || 1500 * 1024 * 1024;
+	if (ramUsage >= maxRam) {
+		console.log(chalk.red(`[RAM GUARD] Penggunaan RAM ${(ramUsage / 1024 / 1024).toFixed(1)} MB melewati batas ${(maxRam / 1024 / 1024).toFixed(0)} MB. Menyimpan DB & me-restart bot...`));
+		clearInterval(ramCheck);
+		if (global.db?.data && global.db?.sqlite) global.saveDatabase();
+		if (parentPort) parentPort.postMessage('restart');
+		else process.exit(1);
+		return;
+	}
+
+	// Batasi ukuran cache pesan & non-group chats di RAM agar tidak membengkak
+	if (global.conn?.chats) {
+		const chatEntries = Object.entries(global.conn.chats);
+		for (const [, chatObj] of chatEntries) {
+			if (chatObj?.messages && typeof chatObj.messages === 'object') {
+				const msgs = Object.entries(chatObj.messages);
+				if (msgs.length > 30) {
+					chatObj.messages = Object.fromEntries(msgs.slice(-30));
+				}
+			}
+		}
+		if (chatEntries.length > 500) {
+			const privateChats = chatEntries.filter(([jid]) => !jid.endsWith('@g.us'));
+			const toRemove = privateChats.slice(0, Math.max(0, chatEntries.length - 500));
+			for (const [jid] of toRemove) delete global.conn.chats[jid];
+		}
+	}
+}, 60 * 1000);
 
 async function connectionUpdate(update) {
 	const { receivedPendingNotifications, connection, lastDisconnect, isOnline } = update;
@@ -163,8 +239,12 @@ async function connectionUpdate(update) {
 	if (output?.payload) {
 		if (output.statusCode === 401) {
 			console.log(chalk.red('Session logged out. Recreate session...'));
+			try {
+				sessionDB?.close();
+			} catch {}
 			fs.rmSync('./sessions', { recursive: true, force: true });
-			parentPort.postMessage('restart');
+			if (parentPort) parentPort.postMessage('restart');
+			else process.exit(1);
 			return;
 		} else if (output.statusCode === 403) {
 			console.log(chalk.red('WhatsApp account banned :D'));
@@ -202,6 +282,7 @@ global.reloadHandler = async function (restatConn) {
 		} catch {}
 		conn.ev.removeAllListeners();
 		global.conn = makeWASocket(connectionOptions, { chats: oldChats });
+		syncDualJidCache(global.conn);
 		isInit = true;
 	}
 	if (!isInit) {
@@ -211,6 +292,7 @@ global.reloadHandler = async function (restatConn) {
 		conn.ev.off('message.delete', conn.onDelete);
 		conn.ev.off('connection.update', conn.connectionUpdate);
 		conn.ev.off('creds.update', conn.credsUpdate);
+		if (conn.onCall) conn.ev.off('call', conn.onCall);
 	}
 
 	conn.welcome =
@@ -222,24 +304,25 @@ global.reloadHandler = async function (restatConn) {
 	conn.sSubject = 'Judul grup telah diubah ke \n@subject';
 	conn.sIcon = 'Icon grup telah diubah!';
 	conn.sRevoke = 'Link group telah diubah ke \n@revoke';
+	conn.readmore = global.readMore || String.fromCharCode(8206).repeat(4001);
 	conn.handler = handler.handler.bind(global.conn);
 	conn.participantsUpdate = handler.participantsUpdate.bind(global.conn);
 	conn.groupsUpdate = handler.groupsUpdate.bind(global.conn);
 	conn.onDelete = handler.deleteUpdate.bind(global.conn);
 	conn.connectionUpdate = connectionUpdate.bind(global.conn);
 	conn.credsUpdate = saveCreds.bind(global.conn);
-
-	conn.ev.on('call', async (calls) => {
+	conn.onCall = async (calls) => {
 		for (const call of calls) {
 			const { id, from, status } = call;
-			const settings = global.db.data.settings[conn.user.jid];
-			if (status === 'offer' && settings.anticall) {
+			const settings = global.db.data?.settings?.[conn.user?.jid];
+			if (status === 'offer' && settings?.anticall) {
 				await conn.rejectCall(id, from);
 				console.log('Menolak panggilan dari', from);
 			}
 		}
-	});
+	};
 
+	conn.ev.on('call', conn.onCall);
 	conn.ev.on('messages.upsert', conn.handler);
 	conn.ev.on('group-participants.update', conn.participantsUpdate);
 	conn.ev.on('groups.update', conn.groupsUpdate);
@@ -346,13 +429,19 @@ _quickTest()
 	.then(() => conn.logger.info('☑️ Quick Test Done'))
 	.catch(console.error);
 
+let dbClosed = false;
 function closeDB() {
+	if (dbClosed) return;
+	dbClosed = true;
 	try {
 		if (global.db?.sqlite && global.db?.data) {
 			global.saveDatabase();
 		}
 		if (global.db?.sqlite) {
 			global.db.sqlite.close();
+		}
+		if (sessionDB) {
+			sessionDB.close();
 		}
 		console.log('Database closed');
 	} catch (e) {
@@ -361,5 +450,11 @@ function closeDB() {
 }
 process.on('uncaughtException', console.error);
 process.on('exit', closeDB);
-process.on('SIGINT', closeDB);
-process.on('SIGTERM', closeDB);
+process.on('SIGINT', () => {
+	closeDB();
+	process.exit(0);
+});
+process.on('SIGTERM', () => {
+	closeDB();
+	process.exit(0);
+});

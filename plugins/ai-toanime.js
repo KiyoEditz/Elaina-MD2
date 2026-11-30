@@ -1,4 +1,5 @@
-import fetch from 'node-fetch';
+// [NOTE] Plugin ini menggunakan API pihak ketiga (api.betabotz.eu.org, api.lolhuman.xyz).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 import uploadImage from '../lib/uploadImage.js';
 
 let handler = async (m, { conn, usedPrefix, command }) => {
@@ -15,18 +16,18 @@ let handler = async (m, { conn, usedPrefix, command }) => {
 		let media = await q.download();
 		let url = await uploadImage(media);
 
-		let lolkey = global.lolkey || global.APIKeys?.['https://api.lolhuman.xyz'] || global.APIKeys?.['http://api.lolhuman.xyz'] || 'd5d9e369ab0bf0c231d43b17';
-		let res = await fetch(`https://api.lolhuman.xyz/api/imagetoanime?apikey=${lolkey}&img=${encodeURIComponent(url)}`);
+		let lolkey = global.lolkey || global.APIKeys?.['https://api.lolhuman.xyz'] || global.APIKeys?.['http://api.lolhuman.xyz'] || process.env.LOLHUMAN_API_KEY || '';
+		let res = await fetch(`https://api.lolhuman.xyz/api/imagetoanime?apikey=${lolkey}&img=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(15000) });
 
 		if (!res.ok) {
 			// Fallback ke Betabotz
-			let lannKey = global.lann || global.APIKeys?.['https://api.betabotz.eu.org'] || 'XwxIaeoY';
-			res = await fetch(`https://api.betabotz.eu.org/api/maker/jadianime?url=${encodeURIComponent(url)}&apikey=${lannKey}`);
+			let lannKey = global.lann || global.APIKeys?.['https://api.betabotz.eu.org'] || process.env.BETABOTZ_API_KEY || '';
+			res = await fetch(`https://api.betabotz.eu.org/api/maker/jadianime?url=${encodeURIComponent(url)}&apikey=${lannKey}`, { signal: AbortSignal.timeout(15000) });
 		}
 
 		if (!res.ok) throw new Error(`HTTP ${res.status}: Gagal memproses gambar anime.`);
 
-		let buffer = await res.buffer();
+		let buffer = Buffer.from(await res.arrayBuffer());
 		await conn.sendFile(m.chat, buffer, 'anime.jpg', '✨ *Hasil Foto Jadi Anime*', m);
 		await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 	} catch (e) {

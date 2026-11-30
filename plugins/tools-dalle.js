@@ -1,3 +1,5 @@
+// [NOTE] Plugin ini menggunakan API pihak ketiga (widipe.com).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 import axios from 'axios';
 
 let handler = async (m, { conn, usedPrefix, command, text }) => {

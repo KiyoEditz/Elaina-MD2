@@ -1,6 +1,5 @@
 import axios from 'axios';
 import * as cheerio from 'cheerio';
-import fetch from 'node-fetch';
 let timeout = 120000
 let poin = 500
 let handler = async (m, { conn, usedPrefix }) => {

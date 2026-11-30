@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 let handler = async (m, { conn, usedPrefix, command, text }) => {
 	if (!text) return m.reply(`Masukkan deskripsi gambar yang ingin dibuat!\n\n*Contoh:* ${usedPrefix + command} a futuristic cyberpunk samurai warrior in neo tokyo, 8k resolution, highly detailed`);
 

@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 let handler = async (m, { conn, text, usedPrefix, command }) => {
     if (!text) throw `Masukkan nomor tujuan!\n\nContoh:\n*${usedPrefix + command} 085874068202* atau *6285874068202*`;
     let nomor = text.replace(/[^0-9]/g, '');

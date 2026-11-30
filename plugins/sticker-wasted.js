@@ -1,14 +1,12 @@
 import uploadImage from '../lib/uploadImage.js';
 import { sticker } from '../lib/sticker.js';
 import { webp2png } from '../lib/webp2mp4.js';
-import fetch from 'node-fetch';
-
 let handler = async (m, { conn, command }) => {
   let url
   let anu = command.replace('ed', '')
   if (m.mentionedJid && m.mentionedJid[0]) {
     let pp = await conn.profilePictureUrl(m.mentionedJid[0], 'image').catch(e => { throw `Orang yang kamu tag tidak ada PP atau PP nya sedang diprivasi` })
-    let buffer = await (await fetch(pp)).buffer()
+    let buffer = Buffer.from(await (await fetch(pp)).arrayBuffer());
     url = await uploadImage(buffer)
   } else {
     let q = m.quoted ? m.quoted : m

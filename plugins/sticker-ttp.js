@@ -1,11 +1,11 @@
+// [NOTE] Plugin ini menggunakan API pihak ketiga (global.API(...)).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 import { sticker } from '../lib/sticker.js';
-import fetch from 'node-fetch';
-
 let handler = async (m, { command, conn, text, usedPrefix }) => {
   let teks = text ? text : m.quoted ? m.quoted.text : false
   if (!teks) throw `Reply pesan atau ketik pesan\n\nContoh:\n${usedPrefix + command} pipupipap`
   let res = await fetch(global.API('lolhuman', `/api/${command}`, { text: teks }, 'apikey'))
-  let img = await res.buffer()
+  let img = Buffer.from(await res.arrayBuffer());
   if (!img) throw img
   let stiker = await sticker(img, false, global.packname, global.author)
   conn.sendFile(m.chat, stiker, 'ttp.webp', '', m)

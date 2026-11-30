@@ -1,5 +1,6 @@
+// [NOTE] Plugin ini menggunakan API pihak ketiga (global.API(...)).
+// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
 /*
-import fetch from 'node-fetch';
 import fs from 'fs';
 let playlist = JSON.parse(fs.readFileSync('./lib/playlist.json'))
 let timeout = 60000
@@ -51,7 +52,7 @@ export default handler;
 async function scrapGame(api, path) {
     let json
     do {
-        let res = await fetch(api)
+        let res = await fetch(api, { signal: AbortSignal.timeout(15000) })
         if (!res.ok) throw false
         let json = await res.json()
         const scrap = JSON.parse(fs.readFileSync(`./scrape/${path}.json`))
@@ -61,15 +62,13 @@ async function scrapGame(api, path) {
     return json
 }
     */
-
-import fetch from 'node-fetch';
 let timeout = 120000
 let poin = 600
 let handler = async (m, { conn, command, usedPrefix }) => {
     conn.game = conn.game ? conn.game : {}
     let id = 'tebaklagu-' + m.chat
     if (id in conn.game) return conn.reply(m.chat, 'Masih ada soal belum terjawab di chat ini', conn.game[id][0])
-    let ress = await fetch('https://raw.githubusercontent.com/qisyana/scrape/main/tebaklagu.json')
+    let ress = await fetch('https://raw.githubusercontent.com/qisyana/scrape/main/tebaklagu.json', { signal: AbortSignal.timeout(15000) })
         let data = await ress.json()
         let json = data[Math.floor(Math.random() * data.length)]
     let caption = `

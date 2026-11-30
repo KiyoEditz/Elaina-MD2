@@ -1,5 +1,3 @@
-import fetch from 'node-fetch';
-
 let handler = async (m, { text, usedPrefix, command }) => {
 	if (!text) return m.reply(`Ketikkan pesan untuk SimSimi!\n\n*Contoh:* ${usedPrefix + command} halo simi`);
 

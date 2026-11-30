@@ -1,6 +1,3 @@
-
-
-import fetch from 'node-fetch';
 import * as cheerio from 'cheerio';
 import path from 'path';
 

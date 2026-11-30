@@ -1,6 +1,4 @@
 import * as cheerio from 'cheerio';
-import fetch from 'node-fetch';
-
 let timeout = 120000
 let poin = 1000
 let handler = async (m, {

@@ -14,7 +14,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         let music = await spotifydl(text);
         const info = await getInfo(text);
 
-        let captionvid = `∘ Title: ${info.data?.title || 'Unknown'}\n∘ Artist: ${info.data?.artist?.name || info.data?.artist || 'Unknown'}\n\n*ChiiMD Spotify Downloader*`;
+        let captionvid = `∘ Title: ${info.data?.title || 'Unknown'}\n∘ Artist: ${info.data?.artist?.name || info.data?.artist || 'Unknown'}\n\n${global.wm || '*Elaina-MD*'}`;
         
         let p = info.data?.thumbnail;
         try {
