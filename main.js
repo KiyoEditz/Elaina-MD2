@@ -304,7 +304,6 @@ global.reloadHandler = async function (restatConn) {
 	conn.sSubject = 'Judul grup telah diubah ke \n@subject';
 	conn.sIcon = 'Icon grup telah diubah!';
 	conn.sRevoke = 'Link group telah diubah ke \n@revoke';
-	conn.readmore = global.readMore || String.fromCharCode(8206).repeat(4001);
 	conn.handler = handler.handler.bind(global.conn);
 	conn.participantsUpdate = handler.participantsUpdate.bind(global.conn);
 	conn.groupsUpdate = handler.groupsUpdate.bind(global.conn);
