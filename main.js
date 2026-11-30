@@ -126,33 +126,36 @@ function syncDualJidCache(sock) {
 global.conn = makeWASocket(connectionOptions);
 syncDualJidCache(global.conn);
 
-if (!conn.authState.creds.registered) {
+let pairingRequested = false;
+async function triggerPairingCode(sock) {
+	if (pairingRequested || sock?.authState?.creds?.registered) return;
 	let phoneNumber = global.pairingNumber ? global.pairingNumber.toString().replace(/[^0-9]/g, '') : '';
 	if (phoneNumber.startsWith('0')) phoneNumber = '62' + phoneNumber.slice(1);
+	if (!phoneNumber) {
+		console.log(chalk.red('[PAIRING] global.pairingNumber belum diisi di config.js!'));
+		return;
+	}
+	pairingRequested = true;
 	console.log(chalk.bgWhite(chalk.blue('Generating code...')));
 	const requestPairing = async (retry = 0) => {
-		const activeConn = global.conn || conn;
+		const activeConn = global.conn || sock;
 		if (activeConn?.authState?.creds?.registered) return;
 		try {
 			let code = await activeConn.requestPairingCode(phoneNumber);
 			code = code?.match(/.{1,4}/g)?.join('-') || code;
 			console.log(chalk.black(chalk.bgGreen(`Your Pairing Code : `)), chalk.black(chalk.white(code)));
+			console.log(chalk.cyan('Masukkan kode di WhatsApp > Perangkat Tertaut > Tautkan dengan nomor telepon.'));
 		} catch (e) {
 			if (retry < 5) {
 				console.log(chalk.yellow(`Waiting for connection to be ready, retrying pairing code in 3s (${retry + 1}/5)...`));
 				setTimeout(() => requestPairing(retry + 1), 3000);
 			} else {
-				console.error('Failed to get pairing code:', e);
-				try {
-					sessionDB?.close();
-				} catch {}
-				fs.rmSync('./sessions', { recursive: true, force: true });
-				if (parentPort) parentPort.postMessage('restart');
-				else process.exit(1);
+				pairingRequested = false;
+				console.error('Failed to get pairing code:', e?.message || e);
 			}
 		}
 	};
-	setTimeout(() => requestPairing(), 3000);
+	setTimeout(() => requestPairing(), 2000);
 }
 
 if (!fs.existsSync('./tmp')) fs.mkdirSync('./tmp', { recursive: true });
@@ -178,17 +181,20 @@ if (global.db) {
 	}, 5000);
 }
 
-// Auto restart saat RAM penuh (disamakan dengan Elaina-MD) + batas cache conn.chats
+// Auto restart saat RAM penuh (dinonaktifkan di Windows) + batas cache conn.chats
+const isWindows = process.platform === 'win32';
 const ramCheck = setInterval(() => {
-	const ramUsage = process.memoryUsage().rss;
-	const maxRam = global.ram_usage || 1500 * 1024 * 1024;
-	if (ramUsage >= maxRam) {
-		console.log(chalk.red(`[RAM GUARD] Penggunaan RAM ${(ramUsage / 1024 / 1024).toFixed(1)} MB melewati batas ${(maxRam / 1024 / 1024).toFixed(0)} MB. Menyimpan DB & me-restart bot...`));
-		clearInterval(ramCheck);
-		if (global.db?.data && global.db?.sqlite) global.saveDatabase();
-		if (parentPort) parentPort.postMessage('restart');
-		else process.exit(1);
-		return;
+	const maxRam = global.ram_usage ?? (isWindows ? 0 : 1500 * 1024 * 1024);
+	if (!isWindows && maxRam > 0) {
+		const ramUsage = process.memoryUsage().rss;
+		if (ramUsage >= maxRam) {
+			console.log(chalk.red(`[RAM GUARD] Penggunaan RAM ${(ramUsage / 1024 / 1024).toFixed(1)} MB melewati batas ${(maxRam / 1024 / 1024).toFixed(0)} MB. Menyimpan DB & me-restart bot...`));
+			clearInterval(ramCheck);
+			if (global.db?.data && global.db?.sqlite) global.saveDatabase();
+			if (parentPort) parentPort.postMessage('restart');
+			else process.exit(1);
+			return;
+		}
 	}
 
 	// Batasi ukuran cache pesan & non-group chats di RAM agar tidak membengkak
@@ -211,11 +217,17 @@ const ramCheck = setInterval(() => {
 }, 60 * 1000);
 
 async function connectionUpdate(update) {
-	const { receivedPendingNotifications, connection, lastDisconnect, isOnline } = update;
+	const { receivedPendingNotifications, connection, lastDisconnect, isOnline, qr } = update;
 
 	if (connection === 'connecting') console.log(chalk.redBright('⚡ Mengaktifkan Bot, Mohon tunggu sebentar...'));
 
+	// Minta pairing code hanya setelah WebSocket siap (event qr / connecting) agar tidak race condition
+	if ((qr || connection === 'connecting') && !conn.authState.creds.registered && !pairingRequested) {
+		triggerPairingCode(global.conn || conn);
+	}
+
 	if (connection === 'open') {
+		pairingRequested = false;
 		console.log(chalk.green('✅ Tersambung'));
 		// Otomatis sinkronisasi peserta grup dan merge duplikat @lid ke nomor WhatsApp
 		setTimeout(async () => {
@@ -238,13 +250,23 @@ async function connectionUpdate(update) {
 	const output = lastDisconnect?.error?.output;
 	if (output?.payload) {
 		if (output.statusCode === 401) {
-			console.log(chalk.red('Session logged out. Recreate session...'));
+			const reason = output.payload?.message || lastDisconnect?.error?.message || 'Unauthorized';
+			const wasRegistered = Boolean(conn.authState?.creds?.registered);
+			console.log(chalk.red(`Session logged out (401: ${reason}). Recreate session...`));
 			try {
 				sessionDB?.close();
 			} catch {}
-			fs.rmSync('./sessions', { recursive: true, force: true });
-			if (parentPort) parentPort.postMessage('restart');
-			else process.exit(1);
+			try {
+				fs.rmSync('./sessions', { recursive: true, force: true });
+			} catch {}
+			if (!wasRegistered) {
+				console.log(chalk.yellow('[PAIRING] Pairing ditolak/timeout oleh WhatsApp (401). Cek nomor di config.js, pastikan perangkat tertaut belum penuh (maks 4), atau tunggu beberapa detik lalu ketik "restart".'));
+				return;
+			}
+			setTimeout(() => {
+				if (parentPort) parentPort.postMessage('restart');
+				else process.exit(1);
+			}, 3000);
 			return;
 		} else if (output.statusCode === 403) {
 			console.log(chalk.red('WhatsApp account banned :D'));
@@ -332,6 +354,8 @@ global.reloadHandler = async function (restatConn) {
 	return true;
 };
 
+await global.reloadHandler();
+
 const pluginFolder = global.__dirname(join(__dirname, './plugins/index'));
 const pluginFilter = (filename) => /\.js$/.test(filename);
 global.plugins = {};
@@ -379,7 +403,6 @@ global.reload = async (_ev, filename) => {
 };
 Object.freeze(global.reload);
 fs.watch(pluginFolder, global.reload);
-await global.reloadHandler();
 
 // Quick Test
 async function _quickTest() {
