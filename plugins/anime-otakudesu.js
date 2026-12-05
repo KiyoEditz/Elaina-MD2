@@ -1,67 +1,115 @@
-import axios from 'axios';
 import * as cheerio from 'cheerio';
+import {
+	fetchTextWithProxy,
+	fetchBufferWithProxy,
+	formatProxyHttpError,
+	isInternetPositifHtml,
+	isCloudflareChallenge,
+	ProxyFetchError,
+} from '../lib/proxyFetch.js';
 
 const episodeHeader = 'Daftar episode:';
 const downloadHeader = 'Download link:';
 const separator = '========================';
 
-const baseUrl = 'https://otakudesu.blog';
-
-const defaultHeaders = {
-	'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-	Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
-	'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
-	Referer: `${baseUrl}/`,
-};
-
-const http = axios.create({
-	headers: defaultHeaders,
-	timeout: 20000,
-	maxRedirects: 5,
-});
-
-function formatHttpError(error, context = 'otakudesu.blog') {
-	const status = error?.response?.status;
-	const body = typeof error?.response?.data === 'string' ? error.response.data : '';
-	if (/internet-positif|trustpositif|Internet Baik|aduankonten\.id/i.test(body)) {
-		return `Akses ke ${context} diblokir oleh ISP/DNS (Internet Positif). Gunakan DNS 1.1.1.1 / 8.8.8.8 pada server bot.`;
-	}
-	if (status === 403) {
-		const isCf = /cloudflare|just a moment|attention required/i.test(body);
-		return isCf
-			? `HTTP 403 Forbidden (IP server diblokir Cloudflare/WAF ${context}).`
-			: `HTTP 403 Forbidden saat mengakses ${context}.`;
-	}
-	if (status === 404) {
-		return `Halaman tidak ditemukan (404) di ${context}. Pastikan URL valid.`;
-	}
-	return error?.message || String(error);
+function getBaseUrl() {
+	return (globalThis.otakudesuBaseUrl || process.env.OTAKUDESU_BASE_URL || 'https://otakudesu.blog').replace(/\/+$/, '');
 }
 
-function assertNotBlocked(html) {
-	if (typeof html === 'string' && /internet-positif|trustpositif|Internet Baik|aduankonten\.id/i.test(html)) {
-		throw new Error('Akses ke otakudesu.blog diblokir oleh ISP/DNS (Internet Positif). Gunakan DNS 1.1.1.1 / 8.8.8.8 pada server bot.');
+function getDefaultHeaders(baseUrl = getBaseUrl()) {
+	return {
+		'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+		Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+		'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
+		Referer: `${baseUrl}/`,
+		'Upgrade-Insecure-Requests': '1',
+		'Sec-Fetch-Dest': 'document',
+		'Sec-Fetch-Mode': 'navigate',
+		'Sec-Fetch-Site': 'same-origin',
+	};
+}
+
+function getHostLabel(url) {
+	try {
+		return new URL(url).hostname;
+	} catch {
+		return 'otakudesu.blog';
 	}
+}
+
+function formatHttpError(error, context = getHostLabel(getBaseUrl())) {
+	return formatProxyHttpError({
+		error,
+		context,
+		envKey: 'OTAKUDESU_PROXY',
+	});
+}
+
+async function fetchHtml(url, extraHeaders = {}) {
+	const baseUrl = getBaseUrl();
+	const context = getHostLabel(url);
+	const { status, ok, statusText, text, usedProxy, maskedProxy } = await fetchTextWithProxy(url, {
+		scope: 'otakudesu',
+		headers: {
+			...getDefaultHeaders(baseUrl),
+			...extraHeaders,
+		},
+		timeout: 20000,
+	});
+
+	if (isInternetPositifHtml(text)) {
+		throw new ProxyFetchError(
+			formatProxyHttpError({
+				status,
+				body: text,
+				context,
+				envKey: 'OTAKUDESU_PROXY',
+				usedProxy,
+				maskedProxy,
+			}),
+			{ status, body: text, usedProxy, maskedProxy }
+		);
+	}
+
+	if (!ok || isCloudflareChallenge(text)) {
+		throw new ProxyFetchError(
+			formatProxyHttpError({
+				status: ok ? 403 : status,
+				statusText,
+				body: text,
+				context,
+				envKey: 'OTAKUDESU_PROXY',
+				usedProxy,
+				maskedProxy,
+			}),
+			{ status: ok ? 403 : status, statusText, body: text, usedProxy, maskedProxy }
+		);
+	}
+
+	return text;
 }
 
 async function fetchImageBuffer(imageUrl) {
-	const { data } = await http.get(imageUrl, {
-		responseType: 'arraybuffer',
+	const baseUrl = getBaseUrl();
+	const targetUrl = new URL(imageUrl, `${baseUrl}/`).href;
+	const { buffer } = await fetchBufferWithProxy(targetUrl, {
+		scope: 'otakudesu',
+		context: getHostLabel(targetUrl),
+		envKey: 'OTAKUDESU_PROXY',
 		headers: {
-			'User-Agent': defaultHeaders['User-Agent'],
+			'User-Agent': getDefaultHeaders(baseUrl)['User-Agent'],
 			Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
 			Referer: `${baseUrl}/`,
 		},
 		timeout: 15000,
 	});
-	return Buffer.from(data);
+	return buffer;
 }
 
 async function latestAnime() {
 	try {
-		const url = `${baseUrl}/ongoing-anime/`;
-		const { data } = await http.get(url);
-		assertNotBlocked(data);
+		const url = `${getBaseUrl()}/ongoing-anime/`;
+		const data = await fetchHtml(url);
 		const $ = cheerio.load(data);
 
 		const animeList = [];
@@ -88,8 +136,7 @@ async function latestAnime() {
 
 async function animeDetail(url) {
 	try {
-		const { data } = await http.get(url);
-		assertNotBlocked(data);
+		const data = await fetchHtml(url);
 		const $ = cheerio.load(data);
 
 		const infoBox = $('.infozingle');
@@ -168,9 +215,8 @@ async function animeDetail(url) {
 
 async function searchAnime(query) {
 	try {
-		const searchUrl = `${baseUrl}/?s=${encodeURIComponent(query)}&post_type=anime`;
-		const { data } = await http.get(searchUrl);
-		assertNotBlocked(data);
+		const searchUrl = `${getBaseUrl()}/?s=${encodeURIComponent(query)}&post_type=anime`;
+		const data = await fetchHtml(searchUrl);
 
 		const $ = cheerio.load(data);
 		const results = [];
@@ -204,8 +250,7 @@ async function searchAnime(query) {
 
 async function episodeData(url) {
 	try {
-		const { data } = await http.get(url);
-		assertNotBlocked(data);
+		const data = await fetchHtml(url);
 		const $ = cheerio.load(data);
 
 		let targetList = null;
@@ -247,8 +292,7 @@ async function episodeData(url) {
 
 async function videoData(url) {
 	try {
-		const { data } = await http.get(url);
-		assertNotBlocked(data);
+		const data = await fetchHtml(url);
 		const $ = cheerio.load(data);
 
 		const iframeSrc =
@@ -258,14 +302,8 @@ async function videoData(url) {
 		let activeUrl = url;
 
 		if (iframeSrc) {
-			activeUrl = iframeSrc;
-			const iframeRes = await http.get(iframeSrc, {
-				headers: {
-					...defaultHeaders,
-					Referer: url,
-				},
-			});
-			playerHtml = typeof iframeRes.data === 'string' ? iframeRes.data : '';
+			activeUrl = new URL(iframeSrc, url).href;
+			playerHtml = await fetchHtml(activeUrl, { Referer: url });
 		}
 
 		// 1. Cari URL MP4 langsung (misalnya dari cdn.odcloud.net pada desustream/odcdn)
@@ -311,8 +349,7 @@ async function videoData(url) {
 
 async function linkDownloadData(url) {
 	try {
-		const { data } = await http.get(url);
-		assertNotBlocked(data);
+		const data = await fetchHtml(url);
 		const $ = cheerio.load(data);
 		const iframeSrc =
 			$('#lightsVideo iframe, .responsive-embed-stream iframe, .player-embed iframe').first().attr('src') || '-';

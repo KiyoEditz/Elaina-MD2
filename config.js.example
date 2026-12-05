@@ -95,6 +95,16 @@ global.ytCookiesPath = process.env.YT_COOKIES_PATH || './www.youtube.com_cookies
 global.ytCookies = process.env.YT_COOKIES || '';
 global.ytDefaultQuality = Number(process.env.YT_DEFAULT_QUALITY) || 1080;
 
+// Custom Proxy untuk Scraper (Nekopoi, Otakudesu, dll.) — dibaca dari .env
+// Format yang didukung: ip:port | ip:port:user:pass | http://user:pass@ip:port | socks5://user:pass@ip:port
+// Bisa isi lebih dari satu proxy dipisahkan koma (,) untuk failover otomatis.
+global.scraperProxy = process.env.SCRAPER_PROXY || '';
+global.nekopoiProxy = process.env.NEKOPOI_PROXY || '';
+global.otakudesuProxy = process.env.OTAKUDESU_PROXY || '';
+global.scraperProxyFallbackDirect = /^(1|true|yes)$/i.test(process.env.SCRAPER_PROXY_FALLBACK_DIRECT || '');
+global.nekopoiBaseUrl = process.env.NEKOPOI_BASE_URL || 'https://nekopoi.care';
+global.otakudesuBaseUrl = process.env.OTAKUDESU_BASE_URL || 'https://otakudesu.blog';
+
 global.ephemeral = 86400;
 global.ram_usage = 1500 * 1024 * 1024;
 
