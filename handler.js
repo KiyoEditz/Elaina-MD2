@@ -480,22 +480,62 @@ export async function participantsUpdate({ id, participants, action, simulate = 
  * @param {import('baileys').BaileysEventMap<unknown>['groups.update']} groupsUpdate
  */
 export async function groupsUpdate(groupsUpdate) {
+	if (this.isInit || !Array.isArray(groupsUpdate)) return;
+	if (!this._groupStateCache) this._groupStateCache = new Map();
+
 	for (const groupUpdate of groupsUpdate) {
-		const id = groupUpdate.id;
+		const id = groupUpdate?.id;
 		if (!id) continue;
-		let chats = global.db.data.chats[id],
-			text = '';
+
+		// Baileys v7 memancarkan `groups.update` berisi full GroupMetadata snapshot saat
+		// `groupFetchAllParticipating()` / reconnect / sinkronisasi berjalan.
+		// Snapshot penuh selalu membawa `participants` / `creation` / `size` — BUKAN perubahan setting grup!
+		const isFullSnapshot =
+			Array.isArray(groupUpdate.participants) ||
+			groupUpdate.creation !== undefined ||
+			groupUpdate.size !== undefined;
+
+		const prev = this._groupStateCache.get(id) || {};
+		const nextState = {
+			subject: groupUpdate.subject !== undefined ? groupUpdate.subject : prev.subject,
+			desc: groupUpdate.desc !== undefined ? groupUpdate.desc : prev.desc,
+			announce: groupUpdate.announce !== undefined ? groupUpdate.announce : prev.announce,
+			restrict: groupUpdate.restrict !== undefined ? groupUpdate.restrict : prev.restrict,
+		};
+		this._groupStateCache.set(id, nextState);
+
+		if (isFullSnapshot) continue;
+
+		let chats = global.db.data?.chats?.[id];
 		if (!chats?.detect) continue;
-		if (groupUpdate.desc) text = (chats.sDesc || this.sDesc || conn.sDesc || '```Description has been changed to```\n@desc').replace('@desc', groupUpdate.desc);
-		if (groupUpdate.subject) text = (chats.sSubject || this.sSubject || conn.sSubject || '```Subject has been changed to```\n@subject').replace('@subject', groupUpdate.subject);
-		if (groupUpdate.icon) text = (chats.sIcon || this.sIcon || conn.sIcon || '```Icon has been changed to```').replace('@icon', groupUpdate.icon);
-		if (groupUpdate.revoke) text = (chats.sRevoke || this.sRevoke || conn.sRevoke || '```Group link has been changed to```\n@revoke').replace('@revoke', groupUpdate.revoke);
-		if (groupUpdate.announce == true) text = chats.sAnnounceOn || this.sAnnounceOn || conn.sAnnounceOn || '```Group has been closed!```';
-		if (groupUpdate.announce == false) text = chats.sAnnounceOff || this.sAnnounceOff || conn.sAnnounceOff || '```Group has been open!```';
-		if (groupUpdate.restrict == true) text = chats.sRestrictOn || this.sRestrictOn || conn.sRestrictOn || '```Group edit info: only admin!```';
-		if (groupUpdate.restrict == false) text = chats.sRestrictOff || this.sRestrictOff || conn.sRestrictOff || '```Group edit info: all participants!```';
+
+		const lines = [];
+		if (groupUpdate.desc && groupUpdate.desc !== prev.desc) {
+			lines.push((chats.sDesc || this.sDesc || conn.sDesc || '```Description has been changed to```\n@desc').replace('@desc', groupUpdate.desc));
+		}
+		if (groupUpdate.subject && groupUpdate.subject !== prev.subject) {
+			lines.push((chats.sSubject || this.sSubject || conn.sSubject || '```Subject has been changed to```\n@subject').replace('@subject', groupUpdate.subject));
+		}
+		if (groupUpdate.icon) {
+			lines.push((chats.sIcon || this.sIcon || conn.sIcon || '```Icon has been changed to```').replace('@icon', groupUpdate.icon));
+		}
+		if (groupUpdate.revoke) {
+			lines.push((chats.sRevoke || this.sRevoke || conn.sRevoke || '```Group link has been changed to```\n@revoke').replace('@revoke', groupUpdate.revoke));
+		}
+		if (groupUpdate.announce === true && prev.announce !== true) {
+			lines.push(chats.sAnnounceOn || this.sAnnounceOn || conn.sAnnounceOn || '```Group has been closed!```');
+		} else if (groupUpdate.announce === false && prev.announce !== false) {
+			lines.push(chats.sAnnounceOff || this.sAnnounceOff || conn.sAnnounceOff || '```Group has been open!```');
+		}
+		if (groupUpdate.restrict === true && prev.restrict !== true) {
+			lines.push(chats.sRestrictOn || this.sRestrictOn || conn.sRestrictOn || '```Group edit info: only admin!```');
+		} else if (groupUpdate.restrict === false && prev.restrict !== false) {
+			lines.push(chats.sRestrictOff || this.sRestrictOff || conn.sRestrictOff || '```Group edit info: all participants!```');
+		}
+
+		const text = lines.join('\n');
 		if (!text) continue;
-		await this.sendMessage(id, { text, mentions: this.parseMention(text) });
+		await this.sendMessage(id, { text, mentions: this.parseMention(text) }).catch(() => {});
 	}
 }
 

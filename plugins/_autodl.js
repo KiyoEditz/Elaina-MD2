@@ -58,7 +58,7 @@ handler.before = async function (m, { conn, isPrems, isOwner }) {
 			if (!match) return;
 			const link = match[0];
 			await m.reply(acc);
-			const ig = await fetch(global.API('alya', 'api/ig', { url: link }, 'apikey'));
+			const ig = await fetch(global.API('alya', '/api/ig', { url: link }, 'apikey'), { signal: AbortSignal.timeout(15000) });
 			const res = await ig.json();
 			const vid = res?.data;
 			if (!Array.isArray(vid) || !vid.length) return;

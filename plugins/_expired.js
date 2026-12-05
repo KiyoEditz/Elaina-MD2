@@ -21,7 +21,7 @@ handler.before = async function (m) {
 			let ownerName = (global.owner && global.owner[0] ? global.owner[0][1] : global.nameowner) || 'Owner Bot';
 			if (ownerNumber) {
 				try {
-					await this.sendContact(m.chat, [ownerNumber, ownerName], m);
+					await this.sendContact(m.chat, [[ownerNumber, ownerName]], m);
 				} catch (e) {
 					console.error('[Expired sendContact Error]', e);
 				}

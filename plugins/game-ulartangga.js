@@ -74,7 +74,7 @@ class SnakeAndLadderGame {
 		return Math.floor(Math.random() * 6) + 1;
 	}
 
-	async movePlayer(player, steps) {
+	async movePlayer(m, player, steps) {
 		if (this.players.length === 0) return;
 		const currentPosition = this.currentPositions[player];
 		let newPosition = currentPosition + steps;
@@ -151,7 +151,7 @@ class SnakeAndLadderGame {
 			mentions: [player]
 		});
 		if (diceRoll !== 6) {
-			this.movePlayer(player, diceRoll);
+			await this.movePlayer(m, player, diceRoll);
 			const snakeOrLadder = this.snakesAndLadders.find(s => s.start === this.currentPositions[player]);
 
 			if (snakeOrLadder) {
@@ -168,19 +168,22 @@ class SnakeAndLadderGame {
 			this.switchPlayer();
 		} else {
 			await m.reply('🎲 Anda mendapat 6, jadi giliran Anda masih berlanjut.');
-			this.movePlayer(player, diceRoll);
+			await this.movePlayer(m, player, diceRoll);
 		}
 		if (this.currentPositions[player] === this.boardSize) {
 			await m.reply(`🎉 @${player.split('@')[0]} menang! Selamat!`, null, {
 				mentions: [player]
 			});
 			this.resetSession();
+			return;
 		}
 		const boardBuffer = await this.getBoardBuffer();
 		const sendMsg = this.sendMsg;
-		await sendMsg.sendMessage(m.chat, {
-			delete: this.keyId
-		});
+		if (this.keyId) {
+			await sendMsg.sendMessage(m.chat, {
+				delete: this.keyId
+			}).catch(() => {});
+		}
 		const {
 			key
 		} = await m.reply(boardBuffer);

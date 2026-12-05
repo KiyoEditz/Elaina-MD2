@@ -16,15 +16,15 @@ handler.before = async function (m) {
       //global.db.data.users[m.sender].money += 100000
       global.db.data.users[m.sender].exp += 1000
             // benar
-conn.sendFile(m.chat, './src/media/image/true.webp', m, { packname: packname, author: author })
+      await this.sendFile(m.chat, './src/media/image/true.webp', 'true.webp', '', m, false, { asSticker: true })
       setTimeout(() => {
-      conn.reply(m.chat, `*+1.000 exp*`, m)
+      this.reply(m.chat, `*+1.000 exp*`, m)
 }, 3000)
       clearTimeout(this.tebakgame[id][3])
       delete this.tebakgame[id]
     } else if (similarity(m.text.toLowerCase(), json.jawaban.toLowerCase().trim()) >= threshold) m.reply(`*Dikit Lagi!*`)
     else // salah
-conn.sendFile(m.chat, './src/media/image/false.webp', m, { packname: packname, author: author })
+      await this.sendFile(m.chat, './src/media/image/false.webp', 'false.webp', '', m, false, { asSticker: true })
 //conn.reply(m.chat, `*Salah!*`, m)
   }
   return !0

@@ -2,7 +2,11 @@ import similarity from '../lib/similarity.js';
 
 let handler = (m) => m;
 
-handler.before = async function (m, { match }) {
+handler.before = async function (m, { match, isOwner }) {
+	const chat = global.db.data?.chats?.[m.chat];
+	const user = global.db.data?.users?.[m.sender];
+	if (!isOwner && (chat?.isBanned || user?.banned)) return;
+	if (m.isGroup && !isOwner && chat && !chat.init && !chat.permanent && !(chat.gcdate > Date.now())) return;
 	let usedPrefix;
 	if ((usedPrefix = (match?.[0] || '')[0])) {
 		let noPrefix = m.text.replace(usedPrefix, '').trim();

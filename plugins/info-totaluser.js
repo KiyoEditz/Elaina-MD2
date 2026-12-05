@@ -1,8 +1,10 @@
 let handler = async (m) => {
+	let totalreg = Object.keys(global.db.data.users).length;
 	let rtotalreg = Object.values(global.db.data.users).filter((user) => user.registered == true).length;
 	let kon = `乂 *U S E R*
-    
-*Current Database ${totalreg} User*`;
+
+*Current Database:* ${totalreg} User
+*Terdaftar:* ${rtotalreg} User`;
 	await m.reply(kon);
 };
 handler.help = ['totaluser'];

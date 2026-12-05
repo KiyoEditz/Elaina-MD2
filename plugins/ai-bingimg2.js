@@ -23,11 +23,14 @@ const handler = async (m, {
     await m.reply(wait);
 
     try {
-        const res = new BingImageCreator({
-            cookie: "1sfTMLE7SIGaVvH4IFq0EhSvl-tf oKDXbvwV2ZqaU1yZWJ8rJredf 04RtZtjPSimcVy0yn1s5IMHM4 NZoi30ghgww5ZbZliweetOpq72 DLjio514r1tNNkAq8z-g87zHtCX XZqr_jd0jcXPFK7KfyDCsBHkEK QjXZiQUm1RVTA3Jal4QdMo6а oPbD_wklbKw8X2Tbe9LQHEHH GgBUor_Asg"
-          //add your own cookie
+        const cookie = process.env.BING_COOKIE || '';
+        if (!cookie) {
+            return m.reply('BING_COOKIE belum diatur di file .env (ambil cookie _U dari https://www.bing.com/images/create).');
+        }
+        const res = new BingImageClient({
+            token: cookie
         });
-        const data = await res.createImage(text);
+        const data = await res.getImages(text);
 
         const filteredData = data.filter(file => !file.endsWith('.svg'));
         const totalCount = filteredData.length;

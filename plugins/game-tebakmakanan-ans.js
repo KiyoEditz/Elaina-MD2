@@ -24,9 +24,9 @@ handler.before = async function(m) {
 global.db.data.users[m.sender].limit += 1
             global.db.data.users[m.sender].exp += 700
             // benar
-conn.sendFile(m.chat, './src/media/image/true.webp', m, { packname: packname, author: author })
+            await this.sendFile(m.chat, './src/media/image/true.webp', 'true.webp', '', m, false, { asSticker: true })
       setTimeout(() => {
-      conn.reply(m.chat, `*+ 700 exp*`, m)
+      this.reply(m.chat, `*+ 700 exp*`, m)
 }, 3000)
             clearTimeout(this.tebakmakan[id][3])
             delete this.tebakmakan[id]
@@ -34,7 +34,7 @@ conn.sendFile(m.chat, './src/media/image/true.webp', m, { packname: packname, au
             m.reply(`*Dikit Lagi!*`)
         else
             // salah
-conn.sendFile(m.chat, './src/media/image/false.webp', m, { packname: packname, author: author })
+            await this.sendFile(m.chat, './src/media/image/false.webp', 'false.webp', '', m, false, { asSticker: true })
     }
     return !0
 }

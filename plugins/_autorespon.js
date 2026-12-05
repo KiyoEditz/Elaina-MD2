@@ -143,8 +143,8 @@ handler.all = async function (m, { isOwner } = {}) {
 		}
 	}
 
-	if (setting.autoreact) {
-		if (m.text.length > 25) {
+	if (setting.autoreact && !chats.isBanned) {
+		if (m.text && m.text.length > 25) {
 			this.sendMessage(m.chat, {
 				react: {
 					text: this.pickRandom(['🌷', '🏵️', '🌠', '🐱', '🦄', '🐬', '🐥', '🐠', '⛲', '🏝️']),

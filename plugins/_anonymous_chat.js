@@ -2,8 +2,10 @@ let handler = m => m
 
 handler.before = async function (m, { conn, match }) {
     // if (match) return !1
-    if (!m.chat.endsWith('@s.whatsapp.net')) return !0
-    this.anonymous = this.anonymous ? this.anonymous : db.data.sessions[this.user.jid].anonymous
+    if (!m.chat?.endsWith('@s.whatsapp.net')) return !0
+    if (!global.db.data.sessions) global.db.data.sessions = {}
+    if (!global.db.data.sessions[this.user.jid]) global.db.data.sessions[this.user.jid] = { anonymous: {} }
+    this.anonymous = this.anonymous ? this.anonymous : global.db.data.sessions[this.user.jid].anonymous
     let room = Object.values(this.anonymous).find(room => [room.a, room.b].includes(m.sender) && room.state === 'CHATTING')
     if (room) {
         let other = [room.a, room.b].find(user => user !== m.sender)
@@ -15,7 +17,7 @@ handler.before = async function (m, { conn, match }) {
                 participant: other
             }
         } : {})
-        db.data.sessions[this.user.jid].anonymous = this.anonymous
+        global.db.data.sessions[this.user.jid].anonymous = this.anonymous
     }
     return !0
 }
