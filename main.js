@@ -100,7 +100,7 @@ loadDatabase();
 
 const { state, saveCreds, db: sessionDB } = await useSQLiteAuthState('sessions');
 const { version, isLatest } = await fetchLatestWaWebVersion().catch(() => ({
-	version: [2, 3000, 1048092860],
+	version: [2, 3000, 1057510314],
 	isLatest: false,
 }));
 console.log(chalk.green(`Using WA Web v${version.join('.')}, isLatest: ${isLatest}`));

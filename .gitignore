@@ -6,6 +6,8 @@ CrowJadiBot/
 # Environment and sensitive configurations
 config.js
 .env
+*cookies*.txt
+www.youtube.com_cookies.txt
 
 # WhatsApp sessions & Auth databases
 sessions/

@@ -8,6 +8,18 @@ let handler = async (m, { conn }) => {
 	let quotedId = m.quoted.id || m.quoted.key?.id;
 	let voContent = global.__voCache?.get(quotedId);
 
+	// Fallback: cek langsung di objek quoted jika masih membawa payload viewOnce / mediaKey
+	if (!voContent) {
+		const qRaw = m.quoted.message || (m.quoted.mtype ? { [m.quoted.mtype]: m.quoted.msg } : null);
+		voContent =
+			qRaw?.viewOnceMessage?.message ||
+			qRaw?.viewOnceMessageV2?.message ||
+			qRaw?.viewOnceMessageV2Extension?.message ||
+			(qRaw?.imageMessage?.viewOnce && qRaw.imageMessage.mediaKey ? { imageMessage: qRaw.imageMessage } : null) ||
+			(qRaw?.videoMessage?.viewOnce && qRaw.videoMessage.mediaKey ? { videoMessage: qRaw.videoMessage } : null) ||
+			(qRaw?.audioMessage?.viewOnce && qRaw.audioMessage.mediaKey ? { audioMessage: qRaw.audioMessage } : null);
+	}
+
 	if (!voContent) {
 		throw 'Media view-once ini tidak ada di cache (mungkin sudah kedaluwarsa, atau bot baru saja restart). Coba reply pesan view-once yang baru masuk.';
 	}

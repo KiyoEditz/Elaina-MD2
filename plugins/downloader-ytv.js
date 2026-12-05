@@ -1,74 +1,87 @@
-// [NOTE] Plugin ini menggunakan API pihak ketiga (api.betabotz.eu.org, api.siputzx.my.id, ab-ytdlv2.abrahamdw882.workers.dev).
-// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
-import axios from 'axios';
+import fs from 'fs';
+import {
+	downloadYtVideo,
+	extractYoutubeUrl,
+	normalizeQuality,
+	sanitizeFilename,
+	WA_INLINE_VIDEO_LIMIT,
+} from '../lib/ytdl.js';
 
-let handler = async (m, { conn, text, usedPrefix, command }) => {
-    if (!text) throw `Masukkan URL YouTube!\n\nContoh:\n${usedPrefix + command} https://youtu.be/4rDOsvzTicY`;    
-  
-    m.reply(global.wait || '_Sedang diproses, mohon tunggu..._');   
+let handler = async (m, { conn, text, args, usedPrefix, command }) => {
+	const defaultQ = global.ytDefaultQuality || 1080;
+	if (!text) {
+		throw (
+			`Masukkan URL YouTube!\n\n` +
+			`Contoh:\n` +
+			`• ${usedPrefix + command} https://youtu.be/4rDOsvzTicY\n` +
+			`• ${usedPrefix + command} https://youtu.be/4rDOsvzTicY 1080\n` +
+			`• ${usedPrefix + command} https://youtu.be/4rDOsvzTicY 4k\n\n` +
+			`Resolusi tersedia: 360p, 480p, 720p, 1080p, 1440p (2K), 2160p (4K)\n` +
+			`Default: *${defaultQ}p*`
+		);
+	}
 
-    try {
-        let videoUrl = null;
-        let title = 'YouTube Video';
-        let thumb = null;
+	const ytUrl = extractYoutubeUrl(text);
+	if (!ytUrl) {
+		throw `URL YouTube tidak valid!\n\nContoh:\n${usedPrefix + command} https://youtu.be/4rDOsvzTicY 1080`;
+	}
 
-        // Coba endpoint 1: BetaBotz API
-        try {
-            const lannKey = global.lannYtv || global.lann || process.env.BETABOTZ_YTV_KEY || process.env.BETABOTZ_API_KEY || '';
-            const response = await axios.get(`https://api.betabotz.eu.org/api/download/ytmp4?url=${encodeURIComponent(text)}&apikey=${lannKey}`, { timeout: 15000 });        
-            if (response.data?.result?.mp4) {
-                videoUrl = response.data.result.mp4;
-                title = response.data.result.title || title;
-                thumb = response.data.result.thumb;
-            }
-        } catch (e) {}
+	// Cari argumen kualitas selain URL (mendukung `.ytv <url> 1080` maupun `.ytv 1080 <url>`)
+	const qualityArg = (args || []).find((a) => !/^https?:\/\//i.test(a) && /^(360|480|720|1080|1440|2160|hd|fhd|fullhd|qhd|2k|4k|uhd)p?$/i.test(a));
+	const targetQuality = normalizeQuality(qualityArg, defaultQ);
 
-        // Coba endpoint 2: Workers Dev API
-        if (!videoUrl) {
-            try {
-                const response = await axios.get(`https://ab-ytdlv2.abrahamdw882.workers.dev/?url=${encodeURIComponent(text)}&format=720`, { timeout: 15000 });        
-                if (response.data?.data?.downloadUrl) {
-                    videoUrl = response.data.data.downloadUrl;
-                    title = response.data.data.title || title;
-                    thumb = response.data.data.image;
-                }
-            } catch (e) {}
-        }
+	await m.reply(global.wait || `_Sedang mengunduh video YouTube (${targetQuality}p), mohon tunggu..._`);
 
-        // Coba endpoint 3: Siputzx API
-        if (!videoUrl) {
-            try {
-                const response = await axios.get(`https://api.siputzx.my.id/api/d/youtube?url=${encodeURIComponent(text)}`, { timeout: 15000 });
-                if (response.data?.data?.video || response.data?.data?.dl) {
-                    videoUrl = response.data.data.video || response.data.data.dl;
-                    title = response.data.data.title || title;
-                    thumb = response.data.data.thumbnail;
-                }
-            } catch (e) {}
-        }
+	let result = null;
+	try {
+		result = await downloadYtVideo(ytUrl, targetQuality);
+		const user = global.db?.data?.users?.[m.sender] || {};
+		const sendAsDoc = Boolean(user.useDocument) || result.size > WA_INLINE_VIDEO_LIMIT;
+		const safeName = `${sanitizeFilename(result.title)}_${result.quality}.mp4`;
 
-        if (!videoUrl) {
-            throw new Error('Gagal mendapatkan tautan video dari semua server.');
-        }
+		const capt =
+			`╭──── 〔 YOUTUBE VIDEO 〕 ─⬣\n` +
+			` ⬡ *Title* : ${result.title}\n` +
+			` ⬡ *Channel* : ${result.author}\n` +
+			` ⬡ *Quality* : ${result.resolution}\n` +
+			` ⬡ *Duration* : ${result.durationText}\n` +
+			` ⬡ *Size* : ${result.sizeText}\n` +
+			` ⬡ *Link* : ${result.url}\n` +
+			`╰────────⬣` +
+			(result.size > WA_INLINE_VIDEO_LIMIT ? `\n_File > 64 MB, dikirim sebagai dokumen agar resolusi tetap utuh._` : '');
 
-        let capt = `╭──── 〔 YOUTUBE VIDEO 〕 ─⬣\n` +
-                   ` ⬡ *Title* : ${title}\n` +
-                   ` ⬡ *Link* : ${text}\n` +
-                   `╰────────⬣`;    
-
-        await conn.sendMessage(m.chat, { 
-            video: { url: videoUrl }, 
-            caption: capt,
-            mimetype: 'video/mp4'
-        }, { quoted: m });
-
-    } catch (e) {
-        console.error(e);
-        m.reply(`*Error:* ${e.message || e}`);
-    }
+		if (sendAsDoc) {
+			await conn.sendMessage(
+				m.chat,
+				{
+					document: fs.readFileSync(result.filePath),
+					mimetype: 'video/mp4',
+					fileName: safeName,
+					caption: capt,
+				},
+				{ quoted: m }
+			);
+		} else {
+			await conn.sendMessage(
+				m.chat,
+				{
+					video: fs.readFileSync(result.filePath),
+					caption: capt,
+					mimetype: 'video/mp4',
+					fileName: safeName,
+				},
+				{ quoted: m }
+			);
+		}
+	} catch (e) {
+		console.error('[downloader-ytv]', e);
+		m.reply(`*Error:* ${e.message || e}`);
+	} finally {
+		if (result?.cleanup) result.cleanup();
+	}
 };
 
-handler.help = ['ytmp4 <url>', 'ytv <url>'];
+handler.help = ['ytmp4 <url> [resolusi]', 'ytv <url> [resolusi]'];
 handler.command = /^y(ou)?t(ube)?(v|mp4)?$/i;
 handler.tags = ['downloader'];
 handler.limit = true;

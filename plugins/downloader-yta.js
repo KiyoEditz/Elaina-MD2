@@ -1,78 +1,73 @@
-// [NOTE] Plugin ini menggunakan API pihak ketiga (api.betabotz.eu.org, api.siputzx.my.id, ab-ytdlv2.abrahamdw882.workers.dev).
-// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
-import axios from 'axios';
+import fs from 'fs';
+import { downloadYtAudio, extractYoutubeUrl, sanitizeFilename } from '../lib/ytdl.js';
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
-  if (!text) throw `Masukkan URL YouTube!\n\nContoh:\n${usedPrefix + command} https://youtu.be/4rDOsvzTicY`;
+	if (!text) {
+		throw `Masukkan URL YouTube!\n\nContoh:\n${usedPrefix + command} https://youtu.be/4rDOsvzTicY`;
+	}
 
-  m.reply(global.wait || '_Sedang diproses, mohon tunggu..._');
+	const ytUrl = extractYoutubeUrl(text);
+	if (!ytUrl) {
+		throw `URL YouTube tidak valid!\n\nContoh:\n${usedPrefix + command} https://youtu.be/4rDOsvzTicY`;
+	}
 
-  try {
-    let mp3Url = null;
-    let title = 'YouTube Audio';
-    let thumb = null;
+	await m.reply(global.wait || '_Sedang mengunduh audio YouTube, mohon tunggu..._');
 
-    // Coba endpoint 1: BetaBotz API
-    try {
-      const lannKey = global.lannYta || global.lann || process.env.BETABOTZ_YTA_KEY || process.env.BETABOTZ_API_KEY || '';
-      const response = await axios.get(`https://api.betabotz.eu.org/api/download/ytmp3?url=${encodeURIComponent(text)}&apikey=${lannKey}`, { timeout: 15000 });
-      if (response.data?.result?.mp3) {
-        mp3Url = response.data.result.mp3;
-        title = response.data.result.title || title;
-        thumb = response.data.result.thumb;
-      }
-    } catch (e) {}
+	let result = null;
+	try {
+		result = await downloadYtAudio(ytUrl);
+		const user = global.db?.data?.users?.[m.sender] || {};
+		const safeName = `${sanitizeFilename(result.title)}.mp3`;
 
-    // Coba endpoint 2: Workers Dev API
-    if (!mp3Url) {
-      try {
-        const response = await axios.get(`https://ab-ytdlv2.abrahamdw882.workers.dev/?url=${encodeURIComponent(text)}&format=mp3`, { timeout: 15000 });
-        if (response.data?.data?.downloadUrl) {
-          mp3Url = response.data.data.downloadUrl;
-          title = response.data.data.title || title;
-          thumb = response.data.data.image;
-        }
-      } catch (e) {}
-    }
+		const caption =
+			`╭──── 〔 YOUTUBE AUDIO 〕 ─⬣\n` +
+			` ⬡ *Title* : ${result.title}\n` +
+			` ⬡ *Channel* : ${result.author}\n` +
+			` ⬡ *Duration* : ${result.durationText}\n` +
+			` ⬡ *Size* : ${result.sizeText}\n` +
+			` ⬡ *Link* : ${result.url}\n` +
+			`╰────────⬣`;
 
-    // Coba endpoint 3: Siputzx API
-    if (!mp3Url) {
-      try {
-        const response = await axios.get(`https://api.siputzx.my.id/api/d/youtube?url=${encodeURIComponent(text)}`, { timeout: 15000 });
-        if (response.data?.data?.mp3 || response.data?.data?.dl) {
-          mp3Url = response.data.data.mp3 || response.data.data.dl;
-          title = response.data.data.title || title;
-          thumb = response.data.data.thumbnail;
-        }
-      } catch (e) {}
-    }
+		if (result.thumbnail) {
+			await conn
+				.sendMessage(
+					m.chat,
+					{
+						image: { url: result.thumbnail },
+						caption,
+					},
+					{ quoted: m }
+				)
+				.catch(() => {});
+		}
 
-    if (!mp3Url) {
-      throw new Error('Gagal mendapatkan tautan audio dari semua server.');
-    }
-
-    let caption = `╭──── 〔 YOUTUBE AUDIO 〕 ─⬣\n` +
-                  ` ⬡ *Title* : ${title}\n` +
-                  ` ⬡ *Link* : ${text}\n` +
-                  `╰────────⬣`;
-
-    if (thumb) {
-      await conn.sendMessage(m.chat, {
-        image: { url: thumb },
-        caption
-      }, { quoted: m });
-    }
-
-    await conn.sendMessage(m.chat, {
-      audio: { url: mp3Url },
-      mimetype: 'audio/mpeg',
-      fileName: `${title.replace(/[\\/:*?"<>|]/g, '_')}.mp3`
-    }, { quoted: m });
-
-  } catch (e) {
-    console.error(e);
-    m.reply(`*Error:* ${e.message || e}`);
-  }
+		if (user.useDocument) {
+			await conn.sendMessage(
+				m.chat,
+				{
+					document: fs.readFileSync(result.filePath),
+					mimetype: 'audio/mpeg',
+					fileName: safeName,
+				},
+				{ quoted: m }
+			);
+		} else {
+			await conn.sendMessage(
+				m.chat,
+				{
+					audio: fs.readFileSync(result.filePath),
+					mimetype: 'audio/mpeg',
+					fileName: safeName,
+				},
+				{ quoted: m }
+			);
+		}
+	} catch (e) {
+		console.error('[downloader-yta]', e);
+		m.reply(`*Error:* ${e.message || e}`);
+	} finally {
+		if (result?.cleanup) result.cleanup();
+	}
 };
 
 handler.help = ['ytmp3 <url>', 'yta <url>'];

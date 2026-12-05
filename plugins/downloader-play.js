@@ -1,7 +1,6 @@
-// [NOTE] Plugin ini menggunakan API pihak ketiga (api.betabotz.eu.org, api.siputzx.my.id, ab-ytdlv2.abrahamdw882.workers.dev).
-// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
-import axios from 'axios';
+import fs from 'fs';
 import yts from 'yt-search';
+import { downloadYtAudio, sanitizeFilename } from '../lib/ytdl.js';
 
 function formatViews(views) {
 	if (views >= 1000000) return (views / 1000000).toFixed(1) + 'M';
@@ -14,6 +13,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 
 	await conn.sendMessage(m.chat, { react: { text: '🕒', key: m.key } });
 
+	let result = null;
 	try {
 		const results = await yts(text);
 		const video = results?.videos?.[0];
@@ -42,47 +42,39 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 			{ quoted: m }
 		);
 
-		let mp3Url = null;
-		const lannKey = global.lannYta || global.lann || process.env.BETABOTZ_API_KEY || '';
-		const endpoints = [
-			async () => {
-				const res = await axios.get(`https://api.betabotz.eu.org/api/download/ytmp3?url=${encodeURIComponent(url)}&apikey=${lannKey}`, { timeout: 15000 });
-				return res.data?.result?.mp3;
-			},
-			async () => {
-				const res = await axios.get(`https://ab-ytdlv2.abrahamdw882.workers.dev/?url=${encodeURIComponent(url)}&format=mp3`, { timeout: 15000 });
-				return res.data?.data?.downloadUrl;
-			},
-			async () => {
-				const res = await axios.get(`https://api.siputzx.my.id/api/d/youtube?url=${encodeURIComponent(url)}`, { timeout: 15000 });
-				return res.data?.data?.mp3 || res.data?.data?.dl;
-			},
-		];
+		result = await downloadYtAudio(url);
+		const safeTitle = sanitizeFilename(result.title || title);
+		const user = global.db?.data?.users?.[m.sender] || {};
 
-		for (const getter of endpoints) {
-			try {
-				mp3Url = await getter();
-				if (mp3Url) break;
-			} catch {}
+		if (user.useDocument) {
+			await conn.sendMessage(
+				m.chat,
+				{
+					document: fs.readFileSync(result.filePath),
+					mimetype: 'audio/mpeg',
+					fileName: `${safeTitle}.mp3`,
+				},
+				{ quoted: m }
+			);
+		} else {
+			await conn.sendMessage(
+				m.chat,
+				{
+					audio: fs.readFileSync(result.filePath),
+					mimetype: 'audio/mpeg',
+					fileName: `${safeTitle}.mp3`,
+				},
+				{ quoted: m }
+			);
 		}
 
-		if (!mp3Url) throw new Error('Semua server audio YouTube sedang tidak merespon.');
-
-		const safeTitle = title.replace(/[\\/:*?"<>|]/g, '_');
-		await conn.sendMessage(
-			m.chat,
-			{
-				audio: { url: mp3Url },
-				mimetype: 'audio/mpeg',
-				fileName: `${safeTitle}.mp3`,
-			},
-			{ quoted: m }
-		);
 		await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 	} catch (e) {
-		console.error(e);
+		console.error('[downloader-play]', e);
 		await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
 		m.reply(`Terjadi kesalahan saat mencari/mengunduh lagu: ${e.message || e}`);
+	} finally {
+		if (result?.cleanup) result.cleanup();
 	}
 };
 

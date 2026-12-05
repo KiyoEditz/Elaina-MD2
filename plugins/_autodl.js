@@ -1,8 +1,12 @@
-// [NOTE] Plugin ini menggunakan API pihak ketiga (api.siputzx.my.id).
-// Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
-import { ytIdRegex } from '../lib/y2mate.js';
-import axios from 'axios';
+// [NOTE] Bagian Instagram masih menggunakan API pihak ketiga (global.API('alya', ...)); TikTok & YouTube sudah memakai downloader lokal.
+import fs from 'fs';
 import { tiktokdl } from 'tiktokdl';
+import {
+	downloadYtVideo,
+	extractYoutubeUrl,
+	sanitizeFilename,
+	WA_INLINE_VIDEO_LIMIT,
+} from '../lib/ytdl.js';
 
 const acc = 'Link accept';
 const can_drop = 'Kamu bisa download link ini langsung tanpa harus menulis perintah!\nCukup langsung kirim link ke chat ini';
@@ -75,35 +79,35 @@ handler.before = async function (m, { conn, isPrems, isOwner }) {
 		}
 	}
 
-	// YouTube auto-downloader
-	if (ytIdRegex.test(m.text)) {
+	// YouTube auto-downloader (yt-dlp resolusi tinggi + cookies dari config.js)
+	const ytUrl = extractYoutubeUrl(m.text);
+	if (ytUrl) {
 		if (/^..?yt|^..?youtu/i.test(m.text)) {
 			return m.reply(can_drop);
 		}
+		let result = null;
 		try {
-			const urlMatch = m.text.match(/https?:\/\/\S+/i);
-			if (!urlMatch) return;
-			const ytUrl = urlMatch[0];
-			const response = await axios.get(`https://api.siputzx.my.id/api/d/youtube?url=${encodeURIComponent(ytUrl)}`, { timeout: 15000 }).catch(() => null);
-			const dlData = response?.data?.data;
-			if (!dlData) return;
+			await m.reply(acc);
+			result = await downloadYtVideo(ytUrl, global.ytDefaultQuality || 1080);
+			const safeName = `${sanitizeFilename(result.title)}_${result.quality}.mp4`;
+			const asDoc =
+				result.size > WA_INLINE_VIDEO_LIMIT ||
+				((isPrems || isOwner) && Boolean(user.useDocument));
 
-			const title = dlData.title || 'YouTube';
-			const videoUrl = dlData.video || dlData.dl;
-			const audioUrl = dlData.mp3;
-			if (videoUrl) {
-				await conn.sendFile(m.chat, videoUrl, `${title}.mp4`, `*${title}*`, m, null, {
-					asDocument: !(isPrems || isOwner) ? false : Boolean(user.useDocument),
-				});
-			}
-			if (audioUrl) {
-				await conn.sendFile(m.chat, audioUrl, `${title}.mp3`, '', m, null, {
-					asDocument: true,
-				});
-			}
+			await conn.sendFile(
+				m.chat,
+				fs.readFileSync(result.filePath),
+				safeName,
+				`*${result.title}*\n_${result.resolution} • ${result.sizeText}_`,
+				m,
+				null,
+				{ asDocument: asDoc }
+			);
 			return true;
 		} catch (e) {
 			console.error('[_autodl yt error]', e.message);
+		} finally {
+			if (result?.cleanup) result.cleanup();
 		}
 	}
 

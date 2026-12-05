@@ -90,6 +90,11 @@ global.anthropicKeys = (process.env.ANTHROPIC_BACKUP_KEYS || '')
 	.filter(Boolean);
 global.anthropic = global.anthropicKeys;
 
+// YouTube Downloader (yt-dlp / youtube-dl-exec) — dibaca dari .env via config.js
+global.ytCookiesPath = process.env.YT_COOKIES_PATH || './www.youtube.com_cookies.txt';
+global.ytCookies = process.env.YT_COOKIES || '';
+global.ytDefaultQuality = Number(process.env.YT_DEFAULT_QUALITY) || 1080;
+
 global.ephemeral = 86400;
 global.ram_usage = 1500 * 1024 * 1024;
 

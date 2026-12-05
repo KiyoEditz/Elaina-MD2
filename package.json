@@ -45,7 +45,7 @@
     "async-mutex": "^0.5.0",
     "awesome-phonenumber": "^2.68.0",
     "axios": "^1.6.0",
-    "baileys": "npm:@whiskeysockets/baileys@7.0.0-rc14",
+    "baileys": "npm:@whiskeysockets/baileys@^7.0.2",
     "better-sqlite3": "^12.5.0",
     "chalk": "^5.0.0",
     "cheerio": "^1.1.2",
@@ -70,6 +70,7 @@
     "undici": "^7.0.0",
     "wa-sticker-formatter": "^4.4.4",
     "ws": "^8.18.0",
+    "youtube-dl-exec": "^3.1.20",
     "yt-search": "^2.13.1"
   },
   "devDependencies": {

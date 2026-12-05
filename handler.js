@@ -25,6 +25,26 @@ export async function handler(chatUpdate) {
 	if (!m) return;
 	if (global.db.data == null) await global.loadDatabase();
 	try {
+		// Cache pesan ViewOnce (maks 200 entri) untuk plugin tools-readviewonce.js sebelum WhatsApp menghapus mediaKey saat di-quote
+		if (m?.key?.id && m?.message) {
+			const rawMsg = m.message;
+			const voInner =
+				rawMsg.viewOnceMessage?.message ||
+				rawMsg.viewOnceMessageV2?.message ||
+				rawMsg.viewOnceMessageV2Extension?.message ||
+				(rawMsg.imageMessage?.viewOnce ? { imageMessage: rawMsg.imageMessage } : null) ||
+				(rawMsg.videoMessage?.viewOnce ? { videoMessage: rawMsg.videoMessage } : null) ||
+				(rawMsg.audioMessage?.viewOnce ? { audioMessage: rawMsg.audioMessage } : null);
+			if (voInner) {
+				if (!global.__voCache) global.__voCache = new Map();
+				global.__voCache.set(m.key.id, voInner);
+				if (global.__voCache.size > 200) {
+					const oldestKey = global.__voCache.keys().next().value;
+					if (oldestKey) global.__voCache.delete(oldestKey);
+				}
+			}
+		}
+
 		m = smsg(this, m) || m;
 		if (!m) return;
 		m.exp = 0;
@@ -339,6 +359,7 @@ export async function handler(chatUpdate) {
 							global.gdriveKey,
 							global.dlpanda,
 							global.freeimageToken,
+							global.ytCookies,
 						].filter((k) => typeof k === 'string' && k.length >= 4);
 						for (let key of secretKeys) {
 							text = text.split(key).join('#HIDDEN#');
