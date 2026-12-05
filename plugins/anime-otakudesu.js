@@ -1,254 +1,511 @@
 import axios from 'axios';
 import * as cheerio from 'cheerio';
 
-const searchHeader = 'Hasil pencarian:';
 const episodeHeader = 'Daftar episode:';
 const downloadHeader = 'Download link:';
 const separator = '========================';
 
-const baseUrl = "https://otakudesu.blog/";
+const baseUrl = 'https://otakudesu.blog';
+
+const defaultHeaders = {
+	'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+	Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+	'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
+	Referer: `${baseUrl}/`,
+};
+
+const http = axios.create({
+	headers: defaultHeaders,
+	timeout: 20000,
+	maxRedirects: 5,
+});
+
+function formatHttpError(error, context = 'otakudesu.blog') {
+	const status = error?.response?.status;
+	const body = typeof error?.response?.data === 'string' ? error.response.data : '';
+	if (/internet-positif|trustpositif|Internet Baik|aduankonten\.id/i.test(body)) {
+		return `Akses ke ${context} diblokir oleh ISP/DNS (Internet Positif). Gunakan DNS 1.1.1.1 / 8.8.8.8 pada server bot.`;
+	}
+	if (status === 403) {
+		const isCf = /cloudflare|just a moment|attention required/i.test(body);
+		return isCf
+			? `HTTP 403 Forbidden (IP server diblokir Cloudflare/WAF ${context}).`
+			: `HTTP 403 Forbidden saat mengakses ${context}.`;
+	}
+	if (status === 404) {
+		return `Halaman tidak ditemukan (404) di ${context}. Pastikan URL valid.`;
+	}
+	return error?.message || String(error);
+}
+
+function assertNotBlocked(html) {
+	if (typeof html === 'string' && /internet-positif|trustpositif|Internet Baik|aduankonten\.id/i.test(html)) {
+		throw new Error('Akses ke otakudesu.blog diblokir oleh ISP/DNS (Internet Positif). Gunakan DNS 1.1.1.1 / 8.8.8.8 pada server bot.');
+	}
+}
+
+async function fetchImageBuffer(imageUrl) {
+	const { data } = await http.get(imageUrl, {
+		responseType: 'arraybuffer',
+		headers: {
+			'User-Agent': defaultHeaders['User-Agent'],
+			Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+			Referer: `${baseUrl}/`,
+		},
+		timeout: 15000,
+	});
+	return Buffer.from(data);
+}
 
 async function latestAnime() {
-    try {
-        const url = `${baseUrl}/ongoing-anime/`;
-        const { data } = await axios.get(url);
-        const $ = cheerio.load(data);
+	try {
+		const url = `${baseUrl}/ongoing-anime/`;
+		const { data } = await http.get(url);
+		assertNotBlocked(data);
+		const $ = cheerio.load(data);
 
-        let animeList = [];
+		const animeList = [];
 
-        $(".venz ul li").each((i, elem) => {
-            const title = $(elem).find("h2.jdlflm").text().trim();
-            const episode = $(elem).find(".epz").text().replace("Episode ", "").trim();
-            const releaseDay = $(elem).find(".epztipe").text().trim();
-            const releaseDate = $(elem).find(".newnime").text().trim();
-            const image = $(elem).find(".thumbz img").attr("src");
-            const link = $(elem).find(".thumb a").attr("href");
+		$('.venz ul li').each((_, elem) => {
+			const title = $(elem).find('h2.jdlflm').text().trim();
+			const episode = $(elem).find('.epz').text().replace(/Episode\s*/i, '').trim();
+			const releaseDay = $(elem).find('.epztipe').text().trim();
+			const releaseDate = $(elem).find('.newnime').text().trim();
+			const image = $(elem).find('.thumbz img').attr('src') || '';
+			const link = $(elem).find('.thumb a').attr('href') || '';
 
-            animeList.push({ title, episode, releaseDay, releaseDate, image, link });
-        });
+			if (title && link) {
+				animeList.push({ title, episode, releaseDay, releaseDate, image, link });
+			}
+		});
 
-        return animeList;
-    } catch (error) {
-        console.error("Error in latestAnime:", error);
-        return { error: "Gagal mengambil data anime terbaru." };
-    }
+		return animeList;
+	} catch (error) {
+		console.error('[OTAKUDESU] Error in latestAnime:', error);
+		return { error: `Gagal mengambil data anime terbaru: ${formatHttpError(error)}` };
+	}
 }
 
 async function animeDetail(url) {
-    try {
-        const { data } = await axios.get(url);
-        const $ = cheerio.load(data);
+	try {
+		const { data } = await http.get(url);
+		assertNotBlocked(data);
+		const $ = cheerio.load(data);
 
-        const title = $('title').text().split('|')[0].trim();
-        const description = $('meta[name="description"]').attr('content');
-        const image = $('meta[property="og:image"]').attr('content');
-        const publishedTime = $('meta[property="article:published_time"]').attr('content');
-        const modifiedTime = $('meta[property="article:modified_time"]').attr('content');
+		const infoBox = $('.infozingle');
+		const getField = (label) => {
+			let value = '';
+			infoBox.find('p').each((_, el) => {
+				const text = $(el).text().trim();
+				const regex = new RegExp(`^${label}\\s*:\\s*`, 'i');
+				if (regex.test(text)) {
+					value = text.replace(regex, '').trim();
+					return false;
+				}
+			});
+			return value || '-';
+		};
 
-        const titleJapanese = $('p:contains("Japanese")').text().replace(/^Japanese\s*:\s*/, '').trim();
-        const score = $('p:contains("Skor")').text().replace(/^Skor\s*:\s*/, '').trim();
-        const rating = $('p:contains("Rating")').text().replace(/^Rating\s*:\s*/, '').trim();
-        const producer = $('p:contains("Produser")').text().replace(/^Produser\s*:\s*/, '').trim();
-        const type = $('p:contains("Tipe")').text().replace(/^Tipe\s*:\s*/, '').trim();
-        const status = $('p:contains("Status")').text().replace(/^Status\s*:\s*/, '').trim();
-        const totalEpisodes = $('p:contains("Total Episode")').text().replace(/^Total Episode\s*:\s*/, '').trim();
-        const duration = $('p:contains("Durasi")').text().replace(/^Durasi\s*:\s*/, '').trim();
-        const releaseDate = $('p:contains("Tanggal Rilis")').text().replace(/^Tanggal Rilis\s*:\s*/, '').trim();
-        const studio = $('p:contains("Studio")').text().replace(/^Studio\s*:\s*/, '').trim();
-        const genres = $('p:contains("Genre") a').map((i, el) => $(el).text().trim()).get().join(', ');
-        const synopsis = $('.sinopc p').map((i, el) => $(el).text().trim()).get().join(' ');
+		const title =
+			getField('Judul') !== '-'
+				? getField('Judul')
+				: $('.jdlrx h1').first().text().trim() || $('title').text().split('|')[0].trim();
+		const description = $('meta[name="description"]').attr('content') || '';
+		const image = $('.fotoanime img').first().attr('src') || $('meta[property="og:image"]').attr('content') || '';
+		const publishedTime = $('meta[property="article:published_time"]').attr('content') || '';
+		const modifiedTime = $('meta[property="article:modified_time"]').attr('content') || '';
 
-        return {
-            title, titleJapanese, description, image, publishedTime, modifiedTime,
-            score, rating, producer, type, status, totalEpisodes, duration,
-            releaseDate, studio, genres, synopsis, url
-        };
-    } catch (error) {
-        console.error("Error in animeDetail:", error);
-        return { error: "Gagal mengambil data." };
-    }
+		const titleJapanese = getField('Japanese');
+		const score = getField('Skor');
+		const rating = getField('Rating');
+		const producer = getField('Produser');
+		const type = getField('Tipe');
+		const status = getField('Status');
+		const totalEpisodes = getField('Total Episode');
+		const duration = getField('Durasi');
+		const releaseDate = getField('Tanggal Rilis');
+		const studio = getField('Studio');
+		const genres =
+			infoBox
+				.find('p')
+				.filter((_, el) => /^Genre\s*:/i.test($(el).text().trim()))
+				.find('a')
+				.map((_, el) => $(el).text().trim())
+				.get()
+				.join(', ') || getField('Genre');
+		const synopsis =
+			$('.sinopc p')
+				.map((_, el) => $(el).text().trim())
+				.get()
+				.filter(Boolean)
+				.join('\n') || '-';
+
+		return {
+			title,
+			titleJapanese,
+			description,
+			image,
+			publishedTime,
+			modifiedTime,
+			score,
+			rating,
+			producer,
+			type,
+			status,
+			totalEpisodes,
+			duration,
+			releaseDate,
+			studio,
+			genres,
+			synopsis,
+			url,
+		};
+	} catch (error) {
+		console.error('[OTAKUDESU] Error in animeDetail:', error);
+		return { error: `Gagal mengambil detail anime: ${formatHttpError(error)}` };
+	}
 }
 
 async function searchAnime(query) {
-    try {
-        const searchUrl = `${baseUrl}/?s=${encodeURIComponent(query)}&post_type=anime`;
-        const { data } = await axios.get(searchUrl, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-            }
-        });
+	try {
+		const searchUrl = `${baseUrl}/?s=${encodeURIComponent(query)}&post_type=anime`;
+		const { data } = await http.get(searchUrl);
+		assertNotBlocked(data);
 
-        const $ = cheerio.load(data);
-        const results = [];
+		const $ = cheerio.load(data);
+		const results = [];
 
-        $('.chivsrc > li').each((i, el) => {
-            const image = $(el).find('img').attr('src');
-            const title = $(el).find('h2 a').text().trim();
-            const url = $(el).find('h2 a').attr('href');
-            const genres = [];
-            $(el).find('.set').eq(0).find('a').each((_, genre) => {
-                genres.push($(genre).text().trim());
-            });
-            const status = $(el).find('.set').eq(1).text().replace(/^Status\s*:\s*/, '').trim();
-            const rating = $(el).find('.set').eq(2).text().replace(/^Rating\s*:\s*/, '').trim();
+		$('.chivsrc > li').each((_, el) => {
+			const image = $(el).find('img').attr('src') || '';
+			const title = $(el).find('h2 a').text().trim();
+			const url = $(el).find('h2 a').attr('href') || '';
+			const genres = [];
+			$(el)
+				.find('.set')
+				.eq(0)
+				.find('a')
+				.each((_, genre) => {
+					genres.push($(genre).text().trim());
+				});
+			const status = $(el).find('.set').eq(1).text().replace(/^Status\s*:\s*/i, '').trim() || '-';
+			const rating = $(el).find('.set').eq(2).text().replace(/^Rating\s*:\s*/i, '').trim() || '-';
 
-            if (title && url) {
-                results.push({ title, url, image, genres, status, rating });
-            }
-        });
+			if (title && url) {
+				results.push({ title, url, image, genres, status, rating });
+			}
+		});
 
-        return results;
-    } catch (error) {
-        console.error("Error in searchAnime:", error);
-        return { error: "Gagal mengambil data, coba lagi nanti." };
-    }
+		return results;
+	} catch (error) {
+		console.error('[OTAKUDESU] Error in searchAnime:', error);
+		return { error: `Gagal mencari anime: ${formatHttpError(error)}` };
+	}
 }
 
 async function episodeData(url) {
-    try {
-        const { data } = await axios.get(url);
-        const $ = cheerio.load(data);
-        const episodes = [];
+	try {
+		const { data } = await http.get(url);
+		assertNotBlocked(data);
+		const $ = cheerio.load(data);
 
-        $('.episodelist ul li').each((index, element) => {
-            const title = $(element).find('a').text().trim();
-            const url = $(element).find('a').attr('href');
-            const date = $(element).find('.zeebr').text().trim();
+		let targetList = null;
+		$('.episodelist').each((_, el) => {
+			const heading = $(el).find('.monktit').text().trim();
+			if (/episode\s*list/i.test(heading)) {
+				targetList = $(el);
+				return false;
+			}
+		});
 
-            episodes.push({ title, url, date });
-        });
+		const scope = targetList || $('.episodelist').first();
+		const episodes = [];
 
-        return {
-            title: $('.monktit').text().trim(),
-            episodes,
-        };
-    } catch (error) {
-        console.error("Error in episodeData:", error);
-        return null;
-    }
+		scope.find('ul li').each((_, element) => {
+			const title = $(element).find('a').text().trim();
+			const epUrl = $(element).find('a').attr('href') || '';
+			const date = $(element).find('.zeebr').text().trim();
+
+			if (title && epUrl) {
+				episodes.push({ title, url: epUrl, date });
+			}
+		});
+
+		const pageTitle =
+			$('.jdlrx h1').first().text().trim() ||
+			scope.find('.monktit').first().text().trim() ||
+			$('title').text().split('|')[0].trim();
+
+		return {
+			title: pageTitle,
+			episodes,
+		};
+	} catch (error) {
+		console.error('[OTAKUDESU] Error in episodeData:', error);
+		return { error: `Gagal mengambil daftar episode: ${formatHttpError(error)}` };
+	}
 }
 
 async function videoData(url) {
-    try {
-        const { data } = await axios.get(url);
-        const regex = /sources:\s*(.*?)/;
-        const matches = data.match(regex);
-        if (matches) {
-            const jsonObject = JSON.parse(matches[1].replace(/'/g, '"'));
-            return jsonObject[0].file;
-        } else {
-            throw new Error('Data not found');
-        }
-    } catch (error) {
-        console.error("Error in videoData:", error);
-        throw error;
-    }
+	try {
+		const { data } = await http.get(url);
+		assertNotBlocked(data);
+		const $ = cheerio.load(data);
+
+		const iframeSrc =
+			$('#lightsVideo iframe, .responsive-embed-stream iframe, .player-embed iframe').first().attr('src') || '';
+
+		let playerHtml = typeof data === 'string' ? data : '';
+		let activeUrl = url;
+
+		if (iframeSrc) {
+			activeUrl = iframeSrc;
+			const iframeRes = await http.get(iframeSrc, {
+				headers: {
+					...defaultHeaders,
+					Referer: url,
+				},
+			});
+			playerHtml = typeof iframeRes.data === 'string' ? iframeRes.data : '';
+		}
+
+		// 1. Cari URL MP4 langsung (misalnya dari cdn.odcloud.net pada desustream/odcdn)
+		const mp4Match = playerHtml.match(/https?:\/\/[^"'\s<>\\]+\.mp4(?:\?[^"'\s<>\\]*)?/i);
+		if (mp4Match) {
+			return { type: 'direct', url: mp4Match[0], streamUrl: activeUrl };
+		}
+
+		// 2. Cari blok sources: [...]
+		const sourcesMatch = playerHtml.match(/sources\s*:\s*(\[[\s\S]*?\])/i);
+		if (sourcesMatch) {
+			try {
+				const normalized = sourcesMatch[1]
+					.replace(/'/g, '"')
+					.replace(/(\w+)\s*:/g, '"$1":')
+					.replace(/,\s*([}\]])/g, '$1');
+				const parsed = JSON.parse(normalized);
+				const fileUrl = parsed?.[0]?.file || parsed?.[0]?.src;
+				if (fileUrl) {
+					return { type: 'direct', url: fileUrl, streamUrl: activeUrl };
+				}
+			} catch {
+				const fileMatch = sourcesMatch[1].match(/https?:\/\/[^"'\s]+/i);
+				if (fileMatch) {
+					return { type: 'direct', url: fileMatch[0], streamUrl: activeUrl };
+				}
+			}
+		}
+
+		// 3. Jika berupa embed player eksternal (misal Blogger / Desustream)
+		const $p = cheerio.load(playerHtml);
+		const nestedIframe = $p('iframe').first().attr('src');
+		if (nestedIframe || iframeSrc) {
+			return { type: 'embed', url: nestedIframe || iframeSrc, streamUrl: iframeSrc || activeUrl };
+		}
+
+		throw new Error('Link video/streaming tidak ditemukan pada halaman episode tersebut.');
+	} catch (error) {
+		console.error('[OTAKUDESU] Error in videoData:', error);
+		throw new Error(formatHttpError(error));
+	}
 }
 
 async function linkDownloadData(url) {
-    try {
-        const { data } = await axios.get(url);
-        const $ = cheerio.load(data);
-        const iframeSrc = $('#lightsVideo iframe').attr('src');
-        const episodes = $('.download li').map((index, element) => {
-            const title = $(element).find('strong').text();
-            const links = $(element).find('a').map((index, linkElement) => ({
-                text: $(linkElement).text().trim(),
-                url: $(linkElement).attr('href'),
-            })).get();
-            const size = $(element).find('i').text().trim();
+	try {
+		const { data } = await http.get(url);
+		assertNotBlocked(data);
+		const $ = cheerio.load(data);
+		const iframeSrc =
+			$('#lightsVideo iframe, .responsive-embed-stream iframe, .player-embed iframe').first().attr('src') || '-';
+		const episodes = $('.download ul li, .download li')
+			.map((_, element) => {
+				const title = $(element).find('strong').first().text().trim();
+				const links = $(element)
+					.find('a')
+					.map((__, linkElement) => ({
+						text: $(linkElement).text().trim(),
+						url: $(linkElement).attr('href'),
+					}))
+					.get()
+					.filter((l) => l.url);
+				const size = $(element).find('i').first().text().trim() || '-';
 
-            return { title, links, size };
-        }).get();
+				return { title, links, size };
+			})
+			.get()
+			.filter((ep) => ep.title || ep.links.length > 0);
 
-        return {
-            title: $('h4').text().trim(),
-            frame: iframeSrc,
-            episodes,
-        };
-    } catch (error) {
-        console.error("Error in linkDownloadData:", error);
-        return null;
-    }
+		const title =
+			$('h1.posttl').first().text().trim() ||
+			$('.download h4').first().text().trim() ||
+			$('h4').first().text().trim() ||
+			$('title').text().split('|')[0].trim();
+
+		return {
+			title,
+			frame: iframeSrc,
+			episodes,
+		};
+	} catch (error) {
+		console.error('[OTAKUDESU] Error in linkDownloadData:', error);
+		return { error: `Gagal mengambil link download: ${formatHttpError(error)}` };
+	}
 }
 
-const handler = async (m, { conn, command, args }) => {
-    if (command === "otakudesu") {
-        if (!args.length) {
-            return m.reply("Gunakan format :\n- *otakudesu latest* : Anime terbaru\n- *otakudesu search <judul>* : Cari anime\n- *otakudesu detail <url>* : Detail \n- *otakudesu episode <url>* : episode anime\n- *otakudesu download <url>* : download episode anime\n- *otakudesu video <url>* : stream anime");
-        } else if (args[0] === "latest") {
-            let data = await latestAnime();
-            if (data.error) return m.reply(data.error);
+const handler = async (m, { conn, command, args, usedPrefix }) => {
+	if (command !== 'otakudesu') return;
 
-            let message = "Anime Terbaru : \n\n";
-            data.slice(0, 10).forEach((anime, i) => {
-                message += `${i + 1}. ${anime.title}\nEpisode : ${anime.episode}\nRilis : ${anime.releaseDate}\nLink : ${anime.link}\n\n`;
-            });
+	const subcmd = (args[0] || '').toLowerCase();
 
-            return m.reply(message);
-        } else if (args[0] === "search") {
-            if (!args[1]) return m.reply("Masukkan judul anime yang ingin dicari.");
-            let data = await searchAnime(args.slice(1).join(" "));
-            if (data.error) return m.reply(data.error);
+	if (!subcmd) {
+		return m.reply(
+			`Gunakan format:\n` +
+				`- *${usedPrefix}otakudesu latest* : Anime ongoing terbaru\n` +
+				`- *${usedPrefix}otakudesu search <judul>* : Cari anime\n` +
+				`- *${usedPrefix}otakudesu detail <url>* : Detail anime\n` +
+				`- *${usedPrefix}otakudesu episode <url>* : Daftar episode anime\n` +
+				`- *${usedPrefix}otakudesu download <url_episode>* : Link download episode\n` +
+				`- *${usedPrefix}otakudesu video <url_episode>* : Stream / unduh video episode`
+		);
+	}
 
-            let message = "Hasil Pencarian : \n\n";
-            data.slice(0, 10).forEach((anime, i) => {
-                message += `${i + 1}. ${anime.title}\nStatus : ${anime.status}\nRating : ${anime.rating}\nLink : ${anime.url}\n\n`;
-            });
+	if (subcmd === 'latest') {
+		const data = await latestAnime();
+		if (data?.error) return m.reply(data.error);
+		if (!Array.isArray(data) || data.length === 0) return m.reply('Tidak ada data anime terbaru ditemukan.');
 
-            return m.reply(message);
-        } else if (args[0] === "detail") {
-            if (!args[1]) return m.reply("Masukkan URL anime dari Otakudesu.");
-            let data = await animeDetail(args[1]);
-            if (data.error) return m.reply(data.error);
+		let message = '*Anime Ongoing Terbaru:*\n\n';
+		data.slice(0, 10).forEach((anime, i) => {
+			message += `${i + 1}. *${anime.title}*\nEpisode : ${anime.episode}\nRilis : ${anime.releaseDate} (${anime.releaseDay})\nLink : ${anime.link}\n\n`;
+		});
 
-            let message = `*Judul :* ${data.title}\n\n*Japanese :* ${data.titleJapanese}\n\n*Skor :* ${data.score}\n\n*Studio :* ${data.studio}\n*Release Date :* ${data.releaseDate}\n\n*Total Episode :* ${data.totalEpisodes}\n\n*Genre :* ${data.genres}\n\n*Sinopsis :* ${data.synopsis.slice(0, 500)}...\n\n*Link :* ${data.url}`;
+		return m.reply(message.trim());
+	}
 
-            await conn.sendMessage(m.chat, { image: { url: data.image }, caption: message }, { quoted: m });
-        } else if (args[0] === "episode") {
-            const episodeResults = await episodeData(args[1]);
-            if (episodeResults && episodeResults.episodes.length > 0) {
-                let reply = episodeResults.episodes
-                    .map(episode => `📺 Episode: ${episode.title}\n🔗 Link: ${episode.url}\n📅 Tanggal: ${episode.date}\n`)
-                    .join(`\n${separator}\n`);
-                reply = episodeHeader + ' ' + `untuk *${episodeResults.title}*\n` + separator + '\n' + reply;
-                return m.reply(reply);
-            } else {
-                return m.reply('Maaf, tidak ditemukan informasi episode.');
-            }
-        } else if (args[0] === "download") {
-            const downloadResults = await linkDownloadData(args[1]);
-            if (downloadResults) {
-                let reply = downloadResults.episodes
-                    .map(episode => {
-                        const links = episode.links.map(link => `🔗 ${link.text}: ${link.url}`).join('\n');
-                        return `📺 Episode: ${episode.title}\n${links}\n💾 Size: ${episode.size}\n`;
-                    })
-                    .join(`\n${separator}\n`);
-                reply = downloadHeader + ' ' + `untuk *${downloadResults.title}*\n🔗 Stream: ${downloadResults.frame}\n` + separator + '\n' + reply;
-                return m.reply(reply);
-            } else {
-                return m.reply('Maaf, tidak ditemukan link download.');
-            }
-        } else if (args[0] === "video") {
-            const videoLink = await videoData(args[1]);
-            let doc = {
-                video: {
-                    url: videoLink
-                },
-                mimetype: "video/mp4",
-                caption: "*[ Result ]*"
-            };
+	if (subcmd === 'search') {
+		const query = args.slice(1).join(' ').trim();
+		if (!query) return m.reply(`Masukkan judul anime yang ingin dicari.\nContoh: ${usedPrefix}otakudesu search naruto`);
+		const data = await searchAnime(query);
+		if (data?.error) return m.reply(data.error);
+		if (!Array.isArray(data) || data.length === 0) return m.reply(`Tidak ditemukan hasil pencarian untuk "${query}".`);
 
-            await conn.sendMessage(m.chat, doc, { quoted: m });
-        } else {
-            return m.reply("Gunakan format yang benar.");
-        }
-    }
+		let message = `*Hasil Pencarian: ${query}*\n\n`;
+		data.slice(0, 10).forEach((anime, i) => {
+			message += `${i + 1}. *${anime.title}*\nStatus : ${anime.status}\nRating : ${anime.rating}\nLink : ${anime.url}\n\n`;
+		});
+
+		return m.reply(message.trim());
+	}
+
+	if (subcmd === 'detail') {
+		if (!args[1]) return m.reply(`Masukkan URL anime dari Otakudesu.\nContoh: ${usedPrefix}otakudesu detail https://otakudesu.blog/anime/...`);
+		const data = await animeDetail(args[1]);
+		if (data?.error) return m.reply(data.error);
+
+		const synopsisPreview =
+			data.synopsis && data.synopsis.length > 500 ? `${data.synopsis.slice(0, 500)}...` : data.synopsis || '-';
+		const message =
+			`*Judul :* ${data.title}\n` +
+			`*Japanese :* ${data.titleJapanese}\n` +
+			`*Skor :* ${data.score}\n` +
+			`*Tipe :* ${data.type}\n` +
+			`*Status :* ${data.status}\n` +
+			`*Studio :* ${data.studio}\n` +
+			`*Release Date :* ${data.releaseDate}\n` +
+			`*Total Episode :* ${data.totalEpisodes}\n` +
+			`*Genre :* ${data.genres}\n\n` +
+			`*Sinopsis :*\n${synopsisPreview}\n\n` +
+			`*Link :* ${data.url}`;
+
+		if (data.image) {
+			try {
+				const imgBuffer = await fetchImageBuffer(data.image);
+				await conn.sendMessage(m.chat, { image: imgBuffer, caption: message }, { quoted: m });
+				return;
+			} catch (imgErr) {
+				console.error('[OTAKUDESU] Gagal unduh thumbnail, kirim teks saja:', imgErr.message);
+			}
+		}
+
+		return m.reply(message);
+	}
+
+	if (subcmd === 'episode') {
+		if (!args[1]) return m.reply(`Masukkan URL anime dari Otakudesu.\nContoh: ${usedPrefix}otakudesu episode https://otakudesu.blog/anime/...`);
+		const episodeResults = await episodeData(args[1]);
+		if (episodeResults?.error) return m.reply(episodeResults.error);
+
+		if (episodeResults && episodeResults.episodes.length > 0) {
+			const limit = 30;
+			const list = episodeResults.episodes.slice(0, limit);
+			let reply = list
+				.map((episode) => `📺 Episode: ${episode.title}\n🔗 Link: ${episode.url}\n📅 Tanggal: ${episode.date}`)
+				.join(`\n${separator}\n`);
+			reply =
+				`${episodeHeader} untuk *${episodeResults.title}*\n` +
+				`Total: ${episodeResults.episodes.length} episode (menampilkan ${list.length} terbaru)\n` +
+				`${separator}\n${reply}`;
+			return m.reply(reply);
+		}
+		return m.reply('Maaf, tidak ditemukan informasi episode.');
+	}
+
+	if (subcmd === 'download') {
+		if (!args[1]) return m.reply(`Masukkan URL episode dari Otakudesu.\nContoh: ${usedPrefix}otakudesu download https://otakudesu.blog/episode/...`);
+		const downloadResults = await linkDownloadData(args[1]);
+		if (downloadResults?.error) return m.reply(downloadResults.error);
+
+		if (downloadResults && downloadResults.episodes.length > 0) {
+			let reply = downloadResults.episodes
+				.map((episode) => {
+					const links = episode.links.map((link) => `🔗 ${link.text}: ${link.url}`).join('\n');
+					return `📺 *${episode.title}* (${episode.size})\n${links}`;
+				})
+				.join(`\n${separator}\n`);
+			reply = `${downloadHeader} untuk *${downloadResults.title}*\n🔗 Stream: ${downloadResults.frame}\n${separator}\n${reply}`;
+			return m.reply(reply);
+		}
+		return m.reply('Maaf, tidak ditemukan link download.');
+	}
+
+	if (subcmd === 'video') {
+		if (!args[1]) return m.reply(`Masukkan URL episode dari Otakudesu.\nContoh: ${usedPrefix}otakudesu video https://otakudesu.blog/episode/...`);
+		try {
+			await m.reply('_Sedang mengambil link video, harap tunggu..._');
+			const videoResult = await videoData(args[1]);
+
+			if (videoResult.type === 'direct') {
+				try {
+					await conn.sendMessage(
+						m.chat,
+						{
+							video: { url: videoResult.url },
+							mimetype: 'video/mp4',
+							caption: `*[ Result ]*\n🔗 Direct: ${videoResult.url}`,
+						},
+						{ quoted: m }
+					);
+					return;
+				} catch (sendErr) {
+					console.error('[OTAKUDESU] Gagal kirim video langsung, kirim URL:', sendErr.message);
+					return m.reply(
+						`Video terlalu besar atau gagal dikirim langsung oleh WhatsApp.\n\n🔗 *Direct Video:* ${videoResult.url}\n🎬 *Stream:* ${videoResult.streamUrl}`
+					);
+				}
+			}
+
+			return m.reply(
+				`Episode ini menggunakan player embed (bukan MP4 langsung).\n\n🎬 *Link Streaming:* ${videoResult.url}\n🔗 *Player:* ${videoResult.streamUrl}`
+			);
+		} catch (error) {
+			return m.reply(`Gagal mengambil video:\n${error.message}`);
+		}
+	}
+
+	return m.reply(`Sub-perintah tidak dikenal. Ketik *${usedPrefix}otakudesu* untuk melihat bantuan.`);
 };
 
-handler.help = ["otakudesu"];
-handler.command = ["otakudesu"];
-handler.tags = ["anime"];
+handler.help = ['otakudesu'];
+handler.command = ['otakudesu'];
+handler.tags = ['anime'];
 
 export default handler;
