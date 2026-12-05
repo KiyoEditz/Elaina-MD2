@@ -6,7 +6,7 @@ import * as cheerio from 'cheerio';
 class Komikcast {
     async search(query) {
         try {
-            const response = await axios.get(`https://komikcast.cz/?s=${encodeURIComponent(query)}`);
+            const response = await axios.get(`https://komikcast.info/?s=${encodeURIComponent(query)}`);
             const $ = cheerio.load(response.data);
             const result = [];
 
@@ -77,7 +77,7 @@ class Komikcast {
             result.author = $('.komik_info-content-author').text().trim();
             result.status = $('.komik_info-content-status').text().trim();
 
-            return result; 
+            return result;
         } catch (error) {
             console.error('Error:', error);
             return { error: 'Gagal mengambil data' };
@@ -95,10 +95,10 @@ class Komikcast {
 
         doc.pipe(fs.createWriteStream(pdfPath));
         doc.fontSize(14).text(`Komik dari URL: ${url}`, { align: 'center' });
-        
+
         try {
             console.log(`Mengunduh gambar dari: ${imageUrl}`);
-            const gambar = await axios.get(imageUrl, { responseType: 'arraybuffer', headers: { referer: 'https://komikcast.cz/' } });
+            const gambar = await axios.get(imageUrl, { responseType: 'arraybuffer', headers: { referer: 'https://komikcast.info/' } });
             const imgBuffer = Buffer.from(gambar.data, 'binary');
             doc.image(imgBuffer, { fit: [500, 400], align: 'center' });
             console.log("Gambar berhasil diunduh dan dimasukkan ke PDF.");
@@ -109,7 +109,7 @@ class Komikcast {
 
         doc.end(); // Menjamin doc.end() dipanggil
         console.log("PDF Path:", pdfPath);
-        
+
         return pdfPath;
     }
 }
@@ -190,7 +190,7 @@ let handler = async (m, { conn, usedPrefix, command, text }) => {
             try {
                 await m.reply("Tunggu sebentar...");
                 const komikUrl = input[1];
-                const imageUrl = 'URL_GAMBAR_DINAMIS'; 
+                const imageUrl = 'URL_GAMBAR_DINAMIS';
                 const pdfPath = await komikcast.createPdf(komikUrl, imageUrl);
                 const pdfBuffer = fs.readFileSync(pdfPath);
 

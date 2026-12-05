@@ -6,7 +6,7 @@ const episodeHeader = 'Daftar episode:';
 const downloadHeader = 'Download link:';
 const separator = '========================';
 
-const baseUrl = "https://otakudesu.cloud";
+const baseUrl = "https://otakudesu.blog/";
 
 async function latestAnime() {
     try {
@@ -58,10 +58,10 @@ async function animeDetail(url) {
         const genres = $('p:contains("Genre") a').map((i, el) => $(el).text().trim()).get().join(', ');
         const synopsis = $('.sinopc p').map((i, el) => $(el).text().trim()).get().join(' ');
 
-        return { 
-            title, titleJapanese, description, image, publishedTime, modifiedTime, 
-            score, rating, producer, type, status, totalEpisodes, duration, 
-            releaseDate, studio, genres, synopsis, url 
+        return {
+            title, titleJapanese, description, image, publishedTime, modifiedTime,
+            score, rating, producer, type, status, totalEpisodes, duration,
+            releaseDate, studio, genres, synopsis, url
         };
     } catch (error) {
         console.error("Error in animeDetail:", error);
