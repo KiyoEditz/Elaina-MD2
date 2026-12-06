@@ -89,26 +89,33 @@ global.anthropicKeys = (process.env.ANTHROPIC_BACKUP_KEYS || '')
 	.map((k) => k.trim())
 	.filter(Boolean);
 global.anthropic = global.anthropicKeys;
+global.bingCookie = process.env.BING_COOKIE || '';
+global.spotifyClientId = process.env.SPOTIFY_CLIENT_ID || '';
+global.spotifyClientSecret = process.env.SPOTIFY_CLIENT_SECRET || '';
+global.telegramToken = process.env.TELEGRAM_TOKEN || '';
 
 // YouTube Downloader (yt-dlp / youtube-dl-exec) — dibaca dari .env via config.js
 global.ytCookiesPath = process.env.YT_COOKIES_PATH || './www.youtube.com_cookies.txt';
 global.ytCookies = process.env.YT_COOKIES || '';
 global.ytDefaultQuality = Number(process.env.YT_DEFAULT_QUALITY) || 1080;
 
-// Custom Proxy untuk Scraper (Nekopoi, Otakudesu, dll.) — dibaca dari .env
+// Pinterest Downloader — cookie string dibaca langsung dari .env (`PIN_COOKIES`)
+global.pinCookies = process.env.PIN_COOKIES || '';
+
+// Custom Proxy untuk Scraper (Nekopoi, Otakudesu, Kusonime, Pinterest, dll.) — dibaca dari .env
 // Format yang didukung: ip:port | ip:port:user:pass | http://user:pass@ip:port | socks5://user:pass@ip:port
 // Bisa isi lebih dari satu proxy dipisahkan koma (,) untuk failover otomatis.
 global.scraperProxy = process.env.SCRAPER_PROXY || '';
 global.nekopoiProxy = process.env.NEKOPOI_PROXY || '';
 global.otakudesuProxy = process.env.OTAKUDESU_PROXY || '';
 global.kusonimeProxy = process.env.KUSONIME_PROXY || '';
+global.pinterestProxy = process.env.PINTEREST_PROXY || '';
 global.scraperProxyFallbackDirect = /^(1|true|yes)$/i.test(process.env.SCRAPER_PROXY_FALLBACK_DIRECT || '');
 global.nekopoiBaseUrl = process.env.NEKOPOI_BASE_URL || 'https://nekopoi.care';
 global.otakudesuBaseUrl = process.env.OTAKUDESU_BASE_URL || 'https://otakudesu.blog';
 global.kusonimeBaseUrl = process.env.KUSONIME_BASE_URL || 'https://kusonime.com';
 
 global.ephemeral = 86400;
-global.ram_usage = 1500 * 1024 * 1024;
 
 global.APIs = {
 	nrtm: 'https://nurutomo.herokuapp.com',
@@ -153,6 +160,9 @@ global.dtc = 'ᴄᴀʟʟ ᴏᴡɴᴇʀ';
 global.phn = '+62 8xx-xxxx-xxxx';
 global.readMore = String.fromCharCode(8206).repeat(4001);
 global.multiplier = 69;
+
+// Batas RAM untuk auto-restart (dinonaktifkan otomatis di Windows)
+global.ram_usage = process.platform === 'win32' ? 0 : 1500 * 1024 * 1024;
 
 let wibh = moment.tz('Asia/Jakarta').format('HH');
 let wibm = moment.tz('Asia/Jakarta').format('mm');
