@@ -55,17 +55,37 @@ export async function handler(chatUpdate) {
 
 		if (typeof m.text !== 'string') m.text = '';
 
+		const resolvedSender = (this.getJid ? this.getJid(m.sender) : m.sender) || m.sender;
 		const botSettings = global.db.data.settings[this.user.jid] || {};
 		const ownerNumbers = [...(global.owner || []).map((v) => (Array.isArray(v) ? v[0] : v)), ...bootOwners];
-		const isROwner = [conn.decodeJid(global.conn.user.id), ...ownerNumbers].filter(Boolean).map((v) => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender);
-		const isOwner = isROwner || (botSettings.owner && botSettings.owner === m.sender) || m.fromMe;
-		const isMods = isOwner || (global.mods || []).map((v) => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender);
-		const senderData = global.db.data.users[m.sender];
+		const ownerJids = [conn.decodeJid(global.conn.user.id), ...ownerNumbers]
+			.filter(Boolean)
+			.map((v) => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net');
+		const isROwner = ownerJids.includes(resolvedSender) || ownerJids.includes(m.sender);
+		const isOwner =
+			isROwner ||
+			(botSettings.owner && (botSettings.owner === resolvedSender || botSettings.owner === m.sender)) ||
+			m.fromMe;
+		const modJids = (global.mods || []).map((v) => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net');
+		const isMods = isOwner || modJids.includes(resolvedSender) || modJids.includes(m.sender);
+		const senderData =
+			global.db.data.users[resolvedSender] ||
+			global.db.data.users[m.sender] ||
+			(m.senderLid ? global.db.data.users[m.senderLid] : null);
+		if (senderData && senderData.premiumTime > 0 && Date.now() >= senderData.premiumTime) {
+			senderData.premiumTime = 0;
+			senderData.premium = false;
+		}
+		const premJids = (global.prems || []).map((v) => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net');
+		const isUserPrem = Boolean(
+			(senderData?.premium && (!senderData.premiumTime || senderData.premiumTime > Date.now())) ||
+				senderData?.premiumTime > Date.now()
+		);
 		const isPrems =
 			isROwner ||
-			Boolean(senderData?.premium) ||
-			(senderData?.premiumTime > 0) ||
-			(global.prems || []).map((v) => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender);
+			isUserPrem ||
+			premJids.includes(resolvedSender) ||
+			premJids.includes(m.sender);
 
 		const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), './plugins');
 

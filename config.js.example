@@ -101,9 +101,11 @@ global.ytDefaultQuality = Number(process.env.YT_DEFAULT_QUALITY) || 1080;
 global.scraperProxy = process.env.SCRAPER_PROXY || '';
 global.nekopoiProxy = process.env.NEKOPOI_PROXY || '';
 global.otakudesuProxy = process.env.OTAKUDESU_PROXY || '';
+global.kusonimeProxy = process.env.KUSONIME_PROXY || '';
 global.scraperProxyFallbackDirect = /^(1|true|yes)$/i.test(process.env.SCRAPER_PROXY_FALLBACK_DIRECT || '');
 global.nekopoiBaseUrl = process.env.NEKOPOI_BASE_URL || 'https://nekopoi.care';
 global.otakudesuBaseUrl = process.env.OTAKUDESU_BASE_URL || 'https://otakudesu.blog';
+global.kusonimeBaseUrl = process.env.KUSONIME_BASE_URL || 'https://kusonime.com';
 
 global.ephemeral = 86400;
 global.ram_usage = 1500 * 1024 * 1024;
