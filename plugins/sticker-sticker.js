@@ -1,5 +1,5 @@
 import { sticker } from '../lib/sticker.js';
-import WSF from 'wa-sticker-formatter';
+import { Sticker } from 'wa-sticker-formatter';
 let handler = async (m, { conn, args, usedPrefix, command }) => {
     let stiker = false
     let wsf = false
@@ -9,18 +9,18 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
         if (/webp/.test(mime)) {
             let img = await q.download()
             if (!img) throw `balas stiker dengan perintah ${usedPrefix + command}`
-            wsf = new WSF.Sticker(img, {
+            wsf = new Sticker(img, {
                 pack: global.packname,
                 author: global.author,
-                crop: false,
+                type: 'default',
             })
         } else if (/image/.test(mime)) {
             let img = await q.download()
             if (!img) throw `balas gambar dengan perintah ${usedPrefix + command}`
-            wsf = new WSF.Sticker(img, {
+            wsf = new Sticker(img, {
                 pack: global.packname,
                 author: global.author,
-                crop: false,
+                type: 'default',
             })
         } else if (/video/.test(mime)) {
             if ((q.msg || q).seconds > 11) throw 'Maksimal 10 detik!'
@@ -36,8 +36,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
     }
     finally {
         if (wsf) {
-            await wsf.build()
-            const sticBuffer = await wsf.get()
+            const sticBuffer = await wsf.build()
             if (sticBuffer) await conn.sendMessage(m.chat, { sticker: sticBuffer }, {
                 quoted: m,
                 mimetype: 'image/webp',
