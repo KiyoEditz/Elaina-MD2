@@ -97,7 +97,9 @@ global.telegramToken = process.env.TELEGRAM_TOKEN || '';
 // YouTube Downloader (yt-dlp / youtube-dl-exec) — dibaca dari .env via config.js
 global.ytCookiesPath = process.env.YT_COOKIES_PATH || './www.youtube.com_cookies.txt';
 global.ytCookies = process.env.YT_COOKIES || '';
-global.ytDefaultQuality = Number(process.env.YT_DEFAULT_QUALITY) || 1080;
+global.ytDefaultQuality = /^(highest|max|best|tertinggi|ori|original)$/i.test(process.env.YT_DEFAULT_QUALITY || '')
+	? 'highest'
+	: Number(process.env.YT_DEFAULT_QUALITY) || 1080;
 
 // Pinterest Downloader — cookie string dibaca langsung dari .env (`PIN_COOKIES`)
 global.pinCookies = process.env.PIN_COOKIES || '';

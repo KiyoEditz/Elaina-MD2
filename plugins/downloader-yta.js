@@ -1,4 +1,3 @@
-import fs from 'fs';
 import { downloadYtAudio, extractYoutubeUrl, sanitizeFilename } from '../lib/ytdl.js';
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
@@ -16,7 +15,8 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 	let result = null;
 	try {
 		result = await downloadYtAudio(ytUrl);
-		const user = global.db?.data?.users?.[m.sender] || {};
+		const senderJid = (conn?.getJid ? conn.getJid(m.sender) : m.sender) || m.sender;
+		const user = global.db?.data?.users?.[senderJid] || global.db?.data?.users?.[m.sender] || {};
 		const safeName = `${sanitizeFilename(result.title)}.mp3`;
 
 		const caption =
@@ -45,7 +45,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 			await conn.sendMessage(
 				m.chat,
 				{
-					document: fs.readFileSync(result.filePath),
+					document: { url: result.filePath },
 					mimetype: 'audio/mpeg',
 					fileName: safeName,
 				},
@@ -55,7 +55,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 			await conn.sendMessage(
 				m.chat,
 				{
-					audio: fs.readFileSync(result.filePath),
+					audio: { url: result.filePath },
 					mimetype: 'audio/mpeg',
 					fileName: safeName,
 				},

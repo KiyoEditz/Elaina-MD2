@@ -11,6 +11,13 @@ import {
 const episodeHeader = 'Daftar episode:';
 const downloadHeader = 'Download link:';
 const separator = '========================';
+const ANILIST_API_URL = 'https://graphql.anilist.co';
+const LOLHUMAN_CACHE_TTL_MS = 30 * 60 * 1000;
+
+// Cache ringan URL -> metadata hasil search agar slug singkatan (mis. nrt-sub-indo) tetap bisa dipetakan ke judul asli
+const searchResultCache = new Map();
+// Cache respons LolHuman (hemat kuota harian)
+const lolhumanCache = new Map();
 
 function getBaseUrl() {
 	return (globalThis.otakudesuBaseUrl || process.env.OTAKUDESU_BASE_URL || 'https://otakudesu.blog').replace(/\/+$/, '');
@@ -43,6 +50,139 @@ function formatHttpError(error, context = getHostLabel(getBaseUrl())) {
 		context,
 		envKey: 'OTAKUDESU_PROXY',
 	});
+}
+
+function rememberSearchResult(item) {
+	if (!item?.url || !item?.title) return;
+	const normalizedUrl = item.url.replace(/\/+$/, '');
+	if (searchResultCache.size >= 200) {
+		const firstKey = searchResultCache.keys().next().value;
+		if (firstKey) searchResultCache.delete(firstKey);
+	}
+	searchResultCache.set(normalizedUrl, item);
+}
+
+function cleanAnimeTitle(rawTitle = '') {
+	return String(rawTitle || '')
+		.replace(/\s*\(Episode\s*\d+.*?\)/gi, '')
+		.replace(/\s*Subtitle Indonesia/gi, '')
+		.replace(/\s*Sub\s*Indo/gi, '')
+		.replace(/\s*Batch/gi, '')
+		.trim();
+}
+
+function extractQueryFromInput(input = '') {
+	const raw = String(input || '').trim();
+	if (!raw) return '';
+
+	const normalizedUrl = raw.replace(/\/+$/, '');
+	const cached = searchResultCache.get(normalizedUrl);
+	if (cached?.title) {
+		return cleanAnimeTitle(cached.title);
+	}
+
+	if (/^https?:\/\//i.test(raw)) {
+		try {
+			const parsed = new URL(raw);
+			const segments = parsed.pathname.split('/').filter(Boolean);
+			const slug = segments[segments.length - 1] || '';
+			return slug
+				.replace(/-(?:sub-?indo|subtitle-indonesia|batch|episode-\d+.*)$/i, '')
+				.replace(/[-_]+/g, ' ')
+				.trim();
+		} catch {
+			return raw;
+		}
+	}
+
+	return cleanAnimeTitle(raw);
+}
+
+function extractAniListId(input = '') {
+	const m = String(input || '').match(/anilist\.co\/anime\/(\d+)/i);
+	return m ? Number(m[1]) : null;
+}
+
+function stripHtml(text = '') {
+	return String(text || '')
+		.replace(/<br\s*\/?>/gi, '\n')
+		.replace(/<[^>]+>/g, '')
+		.replace(/&quot;/g, '"')
+		.replace(/&#039;|&apos;/g, "'")
+		.replace(/&amp;/g, '&')
+		.replace(/&lt;/g, '<')
+		.replace(/&gt;/g, '>')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
+}
+
+function formatWibDate(unixSec) {
+	if (!unixSec) return { day: '-', date: '-' };
+	try {
+		const dt = new Date(unixSec * 1000);
+		const day = new Intl.DateTimeFormat('id-ID', { weekday: 'long', timeZone: 'Asia/Jakarta' }).format(dt);
+		const date = new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', timeZone: 'Asia/Jakarta' }).format(dt);
+		return { day, date };
+	} catch {
+		return { day: '-', date: '-' };
+	}
+}
+
+function formatAniListDate(dateObj) {
+	if (!dateObj?.year) return '-';
+	const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+	const m = dateObj.month ? months[dateObj.month - 1] || dateObj.month : '';
+	const d = dateObj.day ? `${dateObj.day} ` : '';
+	return `${d}${m ? `${m} ` : ''}${dateObj.year}`.trim();
+}
+
+async function queryAniList(query, variables = {}) {
+	const res = await fetch(ANILIST_API_URL, {
+		method: 'POST',
+		headers: {
+			'Content-Type': 'application/json',
+			Accept: 'application/json',
+			'User-Agent': 'Elaina-MD/1.0',
+		},
+		body: JSON.stringify({ query, variables }),
+		signal: AbortSignal.timeout(15000),
+	});
+	if (!res.ok) {
+		throw new Error(`AniList HTTP ${res.status}`);
+	}
+	const json = await res.json();
+	if (json?.errors?.length) {
+		throw new Error(json.errors[0]?.message || 'AniList GraphQL error');
+	}
+	return json?.data;
+}
+
+async function fetchLolHumanSearch(query) {
+	const apiKey = (globalThis.lolkey || process.env.LOLHUMAN_API_KEY || '').trim();
+	if (!apiKey || !query) return null;
+
+	const cacheKey = query.toLowerCase().trim();
+	const cached = lolhumanCache.get(cacheKey);
+	if (cached && Date.now() < cached.expiresAt) {
+		return cached.data;
+	}
+
+	const url = `https://api.lolhuman.xyz/api/otakudesusearch?apikey=${encodeURIComponent(apiKey)}&query=${encodeURIComponent(query)}`;
+	const res = await fetch(url, {
+		headers: { 'User-Agent': 'Elaina-MD/1.0', Accept: 'application/json' },
+		signal: AbortSignal.timeout(15000),
+	});
+	const json = await res.json().catch(() => null);
+	if (!res.ok || json?.status !== 200 || !json?.result || typeof json.result !== 'object') {
+		const reason = json?.message || `HTTP ${res.status}`;
+		throw new Error(`LolHuman API: ${reason}`);
+	}
+
+	lolhumanCache.set(cacheKey, {
+		data: json.result,
+		expiresAt: Date.now() + LOLHUMAN_CACHE_TTL_MS,
+	});
+	return json.result;
 }
 
 async function fetchHtml(url, extraHeaders = {}) {
@@ -92,6 +232,16 @@ async function fetchHtml(url, extraHeaders = {}) {
 async function fetchImageBuffer(imageUrl) {
 	const baseUrl = getBaseUrl();
 	const targetUrl = new URL(imageUrl, `${baseUrl}/`).href;
+	// Gambar dari AniList / CDN publik tidak perlu proxy Otakudesu
+	if (/anilist\.co|s4\.anilist\.co|myanimelist\.net/i.test(targetUrl)) {
+		const res = await fetch(targetUrl, {
+			headers: { 'User-Agent': 'Elaina-MD/1.0' },
+			signal: AbortSignal.timeout(15000),
+		});
+		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		return Buffer.from(await res.arrayBuffer());
+	}
+
 	const { buffer } = await fetchBufferWithProxy(targetUrl, {
 		scope: 'otakudesu',
 		context: getHostLabel(targetUrl),
@@ -123,94 +273,263 @@ async function latestAnime() {
 			const link = $(elem).find('.thumb a').attr('href') || '';
 
 			if (title && link) {
-				animeList.push({ title, episode, releaseDay, releaseDate, image, link });
+				const item = { title, episode, releaseDay, releaseDate, image, link };
+				animeList.push(item);
+				rememberSearchResult({ title, url: link, image });
 			}
 		});
 
-		return animeList;
+		if (animeList.length > 0) {
+			return { source: 'otakudesu', items: animeList };
+		}
 	} catch (error) {
-		console.error('[OTAKUDESU] Error in latestAnime:', error);
-		return { error: `Gagal mengambil data anime terbaru: ${formatHttpError(error)}` };
+		console.warn('[OTAKUDESU] Direct latestAnime gagal, fallback ke AniList:', error?.message || error);
 	}
+
+	// Fallback: AniList GraphQL (ongoing anime trending musim ini)
+	try {
+		const data = await queryAniList(
+			`query {
+				Page(page: 1, perPage: 10) {
+					media(type: ANIME, status: RELEASING, sort: [TRENDING_DESC]) {
+						id
+						title { romaji english native }
+						episodes
+						averageScore
+						nextAiringEpisode { episode airingAt }
+						coverImage { large }
+						siteUrl
+					}
+				}
+			}`
+		);
+		const media = data?.Page?.media || [];
+		const items = media.map((m) => {
+			const title = m.title?.romaji || m.title?.english || m.title?.native || 'Unknown';
+			const currentEp = m.nextAiringEpisode?.episode
+				? Math.max(1, m.nextAiringEpisode.episode - 1)
+				: m.episodes || '?';
+			const sched = formatWibDate(m.nextAiringEpisode?.airingAt);
+			return {
+				title,
+				episode: `${currentEp}${m.episodes ? ` / ${m.episodes}` : ''}`,
+				releaseDay: sched.day,
+				releaseDate: sched.date,
+				score: m.averageScore ? `${(m.averageScore / 10).toFixed(1)}` : '-',
+				image: m.coverImage?.large || '',
+				link: m.siteUrl || `https://anilist.co/anime/${m.id}`,
+			};
+		});
+		if (items.length > 0) {
+			return { source: 'anilist', items };
+		}
+	} catch (fallbackErr) {
+		console.error('[OTAKUDESU] Fallback AniList latestAnime gagal:', fallbackErr);
+		return { error: `Gagal mengambil data anime terbaru: ${fallbackErr.message || fallbackErr}` };
+	}
+
+	return { error: 'Tidak ada data anime terbaru ditemukan.' };
 }
 
-async function animeDetail(url) {
-	try {
-		const data = await fetchHtml(url);
-		const $ = cheerio.load(data);
+async function animeDetailFromAniList(input) {
+	const aniId = extractAniListId(input);
+	const searchTitle = aniId ? null : extractQueryFromInput(input);
+	if (!aniId && !searchTitle) return null;
 
-		const infoBox = $('.infozingle');
-		const getField = (label) => {
-			let value = '';
-			infoBox.find('p').each((_, el) => {
-				const text = $(el).text().trim();
-				const regex = new RegExp(`^${label}\\s*:\\s*`, 'i');
-				if (regex.test(text)) {
-					value = text.replace(regex, '').trim();
-					return false;
-				}
-			});
-			return value || '-';
-		};
+	const query = aniId
+		? `query ($id: Int) {
+			Media(id: $id, type: ANIME) {
+				id
+				title { romaji english native }
+				averageScore
+				format
+				status
+				episodes
+				duration
+				startDate { year month day }
+				studios(isMain: true) { nodes { name } }
+				genres
+				description(asHtml: false)
+				coverImage { extraLarge large }
+				siteUrl
+			}
+		}`
+		: `query ($search: String) {
+			Media(search: $search, type: ANIME) {
+				id
+				title { romaji english native }
+				averageScore
+				format
+				status
+				episodes
+				duration
+				startDate { year month day }
+				studios(isMain: true) { nodes { name } }
+				genres
+				description(asHtml: false)
+				coverImage { extraLarge large }
+				siteUrl
+			}
+		}`;
 
-		const title =
-			getField('Judul') !== '-'
-				? getField('Judul')
-				: $('.jdlrx h1').first().text().trim() || $('title').text().split('|')[0].trim();
-		const description = $('meta[name="description"]').attr('content') || '';
-		const image = $('.fotoanime img').first().attr('src') || $('meta[property="og:image"]').attr('content') || '';
-		const publishedTime = $('meta[property="article:published_time"]').attr('content') || '';
-		const modifiedTime = $('meta[property="article:modified_time"]').attr('content') || '';
+	const data = await queryAniList(query, aniId ? { id: aniId } : { search: searchTitle });
+	const m = data?.Media;
+	if (!m) return null;
 
-		const titleJapanese = getField('Japanese');
-		const score = getField('Skor');
-		const rating = getField('Rating');
-		const producer = getField('Produser');
-		const type = getField('Tipe');
-		const status = getField('Status');
-		const totalEpisodes = getField('Total Episode');
-		const duration = getField('Durasi');
-		const releaseDate = getField('Tanggal Rilis');
-		const studio = getField('Studio');
-		const genres =
-			infoBox
-				.find('p')
-				.filter((_, el) => /^Genre\s*:/i.test($(el).text().trim()))
-				.find('a')
-				.map((_, el) => $(el).text().trim())
-				.get()
-				.join(', ') || getField('Genre');
-		const synopsis =
-			$('.sinopc p')
-				.map((_, el) => $(el).text().trim())
-				.get()
-				.filter(Boolean)
-				.join('\n') || '-';
+	const statusMap = {
+		RELEASING: 'Ongoing',
+		FINISHED: 'Completed',
+		NOT_YET_RELEASED: 'Belum Tayang',
+		CANCELLED: 'Dibatalkan',
+		HIATUS: 'Hiatus',
+	};
 
-		return {
-			title,
-			titleJapanese,
-			description,
-			image,
-			publishedTime,
-			modifiedTime,
-			score,
-			rating,
-			producer,
-			type,
-			status,
-			totalEpisodes,
-			duration,
-			releaseDate,
-			studio,
-			genres,
-			synopsis,
-			url,
-		};
-	} catch (error) {
-		console.error('[OTAKUDESU] Error in animeDetail:', error);
-		return { error: `Gagal mengambil detail anime: ${formatHttpError(error)}` };
+	return {
+		source: 'anilist',
+		title: m.title?.romaji || m.title?.english || searchTitle || 'Unknown',
+		titleJapanese: m.title?.native || '-',
+		description: '',
+		image: m.coverImage?.extraLarge || m.coverImage?.large || '',
+		score: m.averageScore ? `${(m.averageScore / 10).toFixed(1)} / 10` : '-',
+		rating: '-',
+		producer: '-',
+		type: m.format || '-',
+		status: statusMap[m.status] || m.status || '-',
+		totalEpisodes: m.episodes ? String(m.episodes) : 'Ongoing / ?',
+		duration: m.duration ? `${m.duration} menit` : '-',
+		releaseDate: formatAniListDate(m.startDate),
+		studio: (m.studios?.nodes || []).map((s) => s.name).filter(Boolean).join(', ') || '-',
+		genres: (m.genres || []).join(', ') || '-',
+		synopsis: stripHtml(m.description) || '-',
+		url: /^https?:\/\//i.test(input) ? input : m.siteUrl || `https://anilist.co/anime/${m.id}`,
+		anilistUrl: m.siteUrl || `https://anilist.co/anime/${m.id}`,
+	};
+}
+
+async function animeDetail(input) {
+	const isOtakuUrl = /^https?:\/\/[^/]*otakudesu/i.test(input);
+	let primaryError = null;
+
+	if (isOtakuUrl) {
+		try {
+			const data = await fetchHtml(input);
+			const $ = cheerio.load(data);
+
+			const infoBox = $('.infozingle');
+			const getField = (label) => {
+				let value = '';
+				infoBox.find('p').each((_, el) => {
+					const text = $(el).text().trim();
+					const regex = new RegExp(`^${label}\\s*:\\s*`, 'i');
+					if (regex.test(text)) {
+						value = text.replace(regex, '').trim();
+						return false;
+					}
+				});
+				return value || '-';
+			};
+
+			const title =
+				getField('Judul') !== '-'
+					? getField('Judul')
+					: $('.jdlrx h1').first().text().trim() || $('title').text().split('|')[0].trim();
+			const description = $('meta[name="description"]').attr('content') || '';
+			const image = $('.fotoanime img').first().attr('src') || $('meta[property="og:image"]').attr('content') || '';
+			const publishedTime = $('meta[property="article:published_time"]').attr('content') || '';
+			const modifiedTime = $('meta[property="article:modified_time"]').attr('content') || '';
+
+			const titleJapanese = getField('Japanese');
+			const score = getField('Skor');
+			const rating = getField('Rating');
+			const producer = getField('Produser');
+			const type = getField('Tipe');
+			const status = getField('Status');
+			const totalEpisodes = getField('Total Episode');
+			const duration = getField('Durasi');
+			const releaseDate = getField('Tanggal Rilis');
+			const studio = getField('Studio');
+			const genres =
+				infoBox
+					.find('p')
+					.filter((_, el) => /^Genre\s*:/i.test($(el).text().trim()))
+					.find('a')
+					.map((_, el) => $(el).text().trim())
+					.get()
+					.join(', ') || getField('Genre');
+			const synopsis =
+				$('.sinopc p')
+					.map((_, el) => $(el).text().trim())
+					.get()
+					.filter(Boolean)
+					.join('\n') || '-';
+
+			return {
+				source: 'otakudesu',
+				title,
+				titleJapanese,
+				description,
+				image,
+				publishedTime,
+				modifiedTime,
+				score,
+				rating,
+				producer,
+				type,
+				status,
+				totalEpisodes,
+				duration,
+				releaseDate,
+				studio,
+				genres,
+				synopsis,
+				url: input,
+			};
+		} catch (error) {
+			primaryError = error;
+			console.warn('[OTAKUDESU] Direct animeDetail gagal, fallback ke API:', error?.message || error);
+		}
 	}
+
+	// Fallback 1: AniList GraphQL
+	try {
+		const ani = await animeDetailFromAniList(input);
+		if (ani) return ani;
+	} catch (err) {
+		console.warn('[OTAKUDESU] Fallback AniList animeDetail gagal:', err?.message || err);
+	}
+
+	// Fallback 2: LolHuman otakudesusearch
+	try {
+		const query = extractQueryFromInput(input);
+		const res = await fetchLolHumanSearch(query);
+		if (res) {
+			return {
+				source: 'lolhuman',
+				title: res.title || res.judul || query,
+				titleJapanese: res.japanese || '-',
+				description: '',
+				image: '',
+				score: res.rating || '-',
+				rating: res.rating || '-',
+				producer: res.producers || '-',
+				type: res.type || '-',
+				status: '-',
+				totalEpisodes: res.episodes ? String(res.episodes) : '-',
+				duration: res.duration || '-',
+				releaseDate: res.aired || '-',
+				studio: res.studios || '-',
+				genres: res.genres || '-',
+				synopsis: '-',
+				url: input,
+			};
+		}
+	} catch (err) {
+		console.warn('[OTAKUDESU] Fallback LolHuman animeDetail gagal:', err?.message || err);
+	}
+
+	return {
+		error: `Gagal mengambil detail anime: ${primaryError ? formatHttpError(primaryError) : 'Anime tidak ditemukan.'}`,
+	};
 }
 
 async function searchAnime(query) {
@@ -237,57 +556,127 @@ async function searchAnime(query) {
 			const rating = $(el).find('.set').eq(2).text().replace(/^Rating\s*:\s*/i, '').trim() || '-';
 
 			if (title && url) {
-				results.push({ title, url, image, genres, status, rating });
+				const item = { title, url, image, genres, status, rating };
+				results.push(item);
+				rememberSearchResult(item);
 			}
 		});
 
 		return results;
 	} catch (error) {
-		console.error('[OTAKUDESU] Error in searchAnime:', error);
-		return { error: `Gagal mencari anime: ${formatHttpError(error)}` };
+		console.warn('[OTAKUDESU] Direct searchAnime gagal, fallback ke AniList:', error?.message || error);
+		try {
+			const data = await queryAniList(
+				`query ($search: String) {
+					Page(page: 1, perPage: 10) {
+						media(search: $search, type: ANIME) {
+							id
+							title { romaji english }
+							status
+							averageScore
+							genres
+							coverImage { large }
+							siteUrl
+						}
+					}
+				}`,
+				{ search: query }
+			);
+			return (data?.Page?.media || []).map((m) => ({
+				title: m.title?.romaji || m.title?.english || 'Unknown',
+				url: m.siteUrl || `https://anilist.co/anime/${m.id}`,
+				image: m.coverImage?.large || '',
+				genres: m.genres || [],
+				status: m.status || '-',
+				rating: m.averageScore ? `${(m.averageScore / 10).toFixed(1)}` : '-',
+			}));
+		} catch {
+			return { error: `Gagal mencari anime: ${formatHttpError(error)}` };
+		}
 	}
 }
 
-async function episodeData(url) {
-	try {
-		const data = await fetchHtml(url);
-		const $ = cheerio.load(data);
+async function episodeData(input) {
+	const isOtakuUrl = /^https?:\/\/[^/]*otakudesu/i.test(input);
+	let primaryError = null;
 
-		let targetList = null;
-		$('.episodelist').each((_, el) => {
-			const heading = $(el).find('.monktit').text().trim();
-			if (/episode\s*list/i.test(heading)) {
-				targetList = $(el);
-				return false;
-			}
-		});
+	if (isOtakuUrl) {
+		try {
+			const data = await fetchHtml(input);
+			const $ = cheerio.load(data);
 
-		const scope = targetList || $('.episodelist').first();
-		const episodes = [];
+			let targetList = null;
+			$('.episodelist').each((_, el) => {
+				const heading = $(el).find('.monktit').text().trim();
+				if (/episode\s*list/i.test(heading)) {
+					targetList = $(el);
+					return false;
+				}
+			});
 
-		scope.find('ul li').each((_, element) => {
-			const title = $(element).find('a').text().trim();
-			const epUrl = $(element).find('a').attr('href') || '';
-			const date = $(element).find('.zeebr').text().trim();
+			const scope = targetList || $('.episodelist').first();
+			const episodes = [];
 
-			if (title && epUrl) {
-				episodes.push({ title, url: epUrl, date });
-			}
-		});
+			scope.find('ul li').each((_, element) => {
+				const title = $(element).find('a').text().trim();
+				const epUrl = $(element).find('a').attr('href') || '';
+				const date = $(element).find('.zeebr').text().trim();
 
-		const pageTitle =
-			$('.jdlrx h1').first().text().trim() ||
-			scope.find('.monktit').first().text().trim() ||
-			$('title').text().split('|')[0].trim();
+				if (title && epUrl) {
+					episodes.push({ title, url: epUrl, date });
+				}
+			});
 
-		return {
-			title: pageTitle,
-			episodes,
-		};
-	} catch (error) {
-		console.error('[OTAKUDESU] Error in episodeData:', error);
-		return { error: `Gagal mengambil daftar episode: ${formatHttpError(error)}` };
+			const pageTitle =
+				$('.jdlrx h1').first().text().trim() ||
+				scope.find('.monktit').first().text().trim() ||
+				$('title').text().split('|')[0].trim();
+
+			return {
+				source: 'otakudesu',
+				title: pageTitle,
+				episodes,
+			};
+		} catch (error) {
+			primaryError = error;
+			console.warn('[OTAKUDESU] Direct episodeData gagal, fallback ke LolHuman:', error?.message || error);
+		}
 	}
+
+	// Fallback: LolHuman otakudesusearch (mengembalikan daftar episode + link download)
+	try {
+		const query = extractQueryFromInput(input);
+		const res = await fetchLolHumanSearch(query);
+		if (res && Array.isArray(res.link_dl) && res.link_dl.length > 0) {
+			const episodes = res.link_dl.map((ep, idx) => {
+				const firstRes = Array.isArray(ep.link_dl) ? ep.link_dl[0] : null;
+				const firstLink = firstRes?.link_dl ? Object.values(firstRes.link_dl)[0] : '';
+				return {
+					title: ep.title || `Episode ${idx + 1}`,
+					url: firstLink || '-',
+					date: firstRes ? `${firstRes.reso || ''} (${firstRes.size || '-'})`.trim() : '-',
+					resolutions: Array.isArray(ep.link_dl) ? ep.link_dl : [],
+				};
+			});
+			return {
+				source: 'lolhuman',
+				title: res.title || res.judul || query,
+				episodes,
+			};
+		}
+	} catch (fallbackErr) {
+		console.warn('[OTAKUDESU] Fallback LolHuman episodeData gagal:', fallbackErr?.message || fallbackErr);
+		return {
+			error:
+				`Gagal mengambil daftar episode.\n` +
+				`• Otakudesu: ${primaryError ? formatHttpError(primaryError) : 'URL bukan halaman Otakudesu'}\n` +
+				`• Fallback API: ${fallbackErr.message || fallbackErr}`,
+		};
+	}
+
+	return {
+		error: `Gagal mengambil daftar episode: ${primaryError ? formatHttpError(primaryError) : 'Episode tidak ditemukan.'}`,
+	};
 }
 
 async function videoData(url) {
@@ -347,45 +736,91 @@ async function videoData(url) {
 	}
 }
 
-async function linkDownloadData(url) {
-	try {
-		const data = await fetchHtml(url);
-		const $ = cheerio.load(data);
-		const iframeSrc =
-			$('#lightsVideo iframe, .responsive-embed-stream iframe, .player-embed iframe').first().attr('src') || '-';
-		const episodes = $('.download ul li, .download li')
-			.map((_, element) => {
-				const title = $(element).find('strong').first().text().trim();
-				const links = $(element)
-					.find('a')
-					.map((__, linkElement) => ({
-						text: $(linkElement).text().trim(),
-						url: $(linkElement).attr('href'),
-					}))
-					.get()
-					.filter((l) => l.url);
-				const size = $(element).find('i').first().text().trim() || '-';
+async function linkDownloadData(input, episodeIndex = 1) {
+	const isOtakuUrl = /^https?:\/\/[^/]*otakudesu/i.test(input);
+	let primaryError = null;
 
-				return { title, links, size };
-			})
-			.get()
-			.filter((ep) => ep.title || ep.links.length > 0);
+	if (isOtakuUrl) {
+		try {
+			const data = await fetchHtml(input);
+			const $ = cheerio.load(data);
+			const iframeSrc =
+				$('#lightsVideo iframe, .responsive-embed-stream iframe, .player-embed iframe').first().attr('src') || '-';
+			const episodes = $('.download ul li, .download li')
+				.map((_, element) => {
+					const title = $(element).find('strong').first().text().trim();
+					const links = $(element)
+						.find('a')
+						.map((__, linkElement) => ({
+							text: $(linkElement).text().trim(),
+							url: $(linkElement).attr('href'),
+						}))
+						.get()
+						.filter((l) => l.url);
+					const size = $(element).find('i').first().text().trim() || '-';
 
-		const title =
-			$('h1.posttl').first().text().trim() ||
-			$('.download h4').first().text().trim() ||
-			$('h4').first().text().trim() ||
-			$('title').text().split('|')[0].trim();
+					return { title, links, size };
+				})
+				.get()
+				.filter((ep) => ep.title || ep.links.length > 0);
 
-		return {
-			title,
-			frame: iframeSrc,
-			episodes,
-		};
-	} catch (error) {
-		console.error('[OTAKUDESU] Error in linkDownloadData:', error);
-		return { error: `Gagal mengambil link download: ${formatHttpError(error)}` };
+			const title =
+				$('h1.posttl').first().text().trim() ||
+				$('.download h4').first().text().trim() ||
+				$('h4').first().text().trim() ||
+				$('title').text().split('|')[0].trim();
+
+			return {
+				source: 'otakudesu',
+				title,
+				frame: iframeSrc,
+				episodes,
+			};
+		} catch (error) {
+			primaryError = error;
+			console.warn('[OTAKUDESU] Direct linkDownloadData gagal, fallback ke LolHuman:', error?.message || error);
+		}
 	}
+
+	// Fallback: LolHuman otakudesusearch (ambil link download episode yang diminta)
+	try {
+		const epNumMatch = String(input || '').match(/episode[-_\s]*(\d+)/i);
+		const targetEpNum = epNumMatch ? Number(epNumMatch[1]) : episodeIndex;
+		const query = extractQueryFromInput(input);
+		const res = await fetchLolHumanSearch(query);
+		if (res && Array.isArray(res.link_dl) && res.link_dl.length > 0) {
+			const idx = Math.min(Math.max(1, targetEpNum || 1), res.link_dl.length) - 1;
+			const targetEp = res.link_dl[idx] || res.link_dl[0];
+			const resoList = Array.isArray(targetEp.link_dl) ? targetEp.link_dl : [];
+			const episodes = resoList.map((r) => ({
+				title: r.reso || 'Download',
+				size: r.size || '-',
+				links: Object.entries(r.link_dl || {})
+					.filter(([, linkUrl]) => Boolean(linkUrl))
+					.map(([host, linkUrl]) => ({ text: host, url: linkUrl })),
+			}));
+
+			return {
+				source: 'lolhuman',
+				title: targetEp.title || res.title || query,
+				frame: '-',
+				episodes,
+				totalAvailable: res.link_dl.length,
+			};
+		}
+	} catch (fallbackErr) {
+		console.warn('[OTAKUDESU] Fallback LolHuman linkDownloadData gagal:', fallbackErr?.message || fallbackErr);
+		return {
+			error:
+				`Gagal mengambil link download.\n` +
+				`• Otakudesu: ${primaryError ? formatHttpError(primaryError) : 'URL bukan halaman Otakudesu'}\n` +
+				`• Fallback API: ${fallbackErr.message || fallbackErr}`,
+		};
+	}
+
+	return {
+		error: `Gagal mengambil link download: ${primaryError ? formatHttpError(primaryError) : 'Link download tidak ditemukan.'}`,
+	};
 }
 
 const handler = async (m, { conn, command, args, usedPrefix }) => {
@@ -398,22 +833,35 @@ const handler = async (m, { conn, command, args, usedPrefix }) => {
 			`Gunakan format:\n` +
 				`- *${usedPrefix}otakudesu latest* : Anime ongoing terbaru\n` +
 				`- *${usedPrefix}otakudesu search <judul>* : Cari anime\n` +
-				`- *${usedPrefix}otakudesu detail <url>* : Detail anime\n` +
-				`- *${usedPrefix}otakudesu episode <url>* : Daftar episode anime\n` +
-				`- *${usedPrefix}otakudesu download <url_episode>* : Link download episode\n` +
+				`- *${usedPrefix}otakudesu detail <url/judul>* : Detail anime\n` +
+				`- *${usedPrefix}otakudesu episode <url/judul>* : Daftar episode anime\n` +
+				`- *${usedPrefix}otakudesu download <url/judul> [ep]* : Link download episode\n` +
 				`- *${usedPrefix}otakudesu video <url_episode>* : Stream / unduh video episode`
 		);
 	}
 
 	if (subcmd === 'latest') {
-		const data = await latestAnime();
-		if (data?.error) return m.reply(data.error);
-		if (!Array.isArray(data) || data.length === 0) return m.reply('Tidak ada data anime terbaru ditemukan.');
+		const res = await latestAnime();
+		if (res?.error) return m.reply(res.error);
+		const items = res?.items || [];
+		if (items.length === 0) return m.reply('Tidak ada data anime terbaru ditemukan.');
 
-		let message = '*Anime Ongoing Terbaru:*\n\n';
-		data.slice(0, 10).forEach((anime, i) => {
-			message += `${i + 1}. *${anime.title}*\nEpisode : ${anime.episode}\nRilis : ${anime.releaseDate} (${anime.releaseDay})\nLink : ${anime.link}\n\n`;
+		let message =
+			res.source === 'anilist'
+				? '*Anime Ongoing Terbaru (Fallback AniList):*\n\n'
+				: '*Anime Ongoing Terbaru:*\n\n';
+		items.slice(0, 10).forEach((anime, i) => {
+			message +=
+				`${i + 1}. *${anime.title}*\n` +
+				`Episode : ${anime.episode}\n` +
+				`Rilis : ${anime.releaseDate} (${anime.releaseDay})\n` +
+				(anime.score && anime.score !== '-' ? `Skor : ${anime.score}\n` : '') +
+				`Link : ${anime.link}\n\n`;
 		});
+
+		if (res.source === 'anilist') {
+			message += `_Catatan: Halaman ongoing otakudesu.blog sedang dibatasi Cloudflare, gunakan *${usedPrefix}otakudesu search <judul>* atau *${usedPrefix}otakudesu detail <judul>* untuk mencari judul di atas._`;
+		}
 
 		return m.reply(message.trim());
 	}
@@ -434,8 +882,13 @@ const handler = async (m, { conn, command, args, usedPrefix }) => {
 	}
 
 	if (subcmd === 'detail') {
-		if (!args[1]) return m.reply(`Masukkan URL anime dari Otakudesu.\nContoh: ${usedPrefix}otakudesu detail https://otakudesu.blog/anime/...`);
-		const data = await animeDetail(args[1]);
+		const target = args.slice(1).join(' ').trim();
+		if (!target) {
+			return m.reply(
+				`Masukkan URL atau judul anime.\nContoh:\n• ${usedPrefix}otakudesu detail https://otakudesu.blog/anime/...\n• ${usedPrefix}otakudesu detail naruto`
+			);
+		}
+		const data = await animeDetail(target);
 		if (data?.error) return m.reply(data.error);
 
 		const synopsisPreview =
@@ -451,7 +904,8 @@ const handler = async (m, { conn, command, args, usedPrefix }) => {
 			`*Total Episode :* ${data.totalEpisodes}\n` +
 			`*Genre :* ${data.genres}\n\n` +
 			`*Sinopsis :*\n${synopsisPreview}\n\n` +
-			`*Link :* ${data.url}`;
+			`*Link :* ${data.url}` +
+			(data.source === 'anilist' ? `\n_Sumber metadata: AniList (fallback karena halaman detail otakudesu.blog dibatasi Cloudflare)._` : '');
 
 		if (data.image) {
 			try {
@@ -467,28 +921,52 @@ const handler = async (m, { conn, command, args, usedPrefix }) => {
 	}
 
 	if (subcmd === 'episode') {
-		if (!args[1]) return m.reply(`Masukkan URL anime dari Otakudesu.\nContoh: ${usedPrefix}otakudesu episode https://otakudesu.blog/anime/...`);
-		const episodeResults = await episodeData(args[1]);
+		const target = args.slice(1).join(' ').trim();
+		if (!target) {
+			return m.reply(
+				`Masukkan URL atau judul anime.\nContoh:\n• ${usedPrefix}otakudesu episode https://otakudesu.blog/anime/...\n• ${usedPrefix}otakudesu episode boruto`
+			);
+		}
+		const episodeResults = await episodeData(target);
 		if (episodeResults?.error) return m.reply(episodeResults.error);
 
 		if (episodeResults && episodeResults.episodes.length > 0) {
 			const limit = 30;
 			const list = episodeResults.episodes.slice(0, limit);
 			let reply = list
-				.map((episode) => `📺 Episode: ${episode.title}\n🔗 Link: ${episode.url}\n📅 Tanggal: ${episode.date}`)
+				.map((episode, i) => {
+					const metaLabel = episodeResults.source === 'lolhuman' ? `📦 Resolusi: ${episode.date}` : `📅 Tanggal: ${episode.date}`;
+					return `📺 ${i + 1}. ${episode.title}\n🔗 Link: ${episode.url}\n${metaLabel}`;
+				})
 				.join(`\n${separator}\n`);
 			reply =
 				`${episodeHeader} untuk *${episodeResults.title}*\n` +
-				`Total: ${episodeResults.episodes.length} episode (menampilkan ${list.length} terbaru)\n` +
+				`Total: ${episodeResults.episodes.length} episode (menampilkan ${list.length})\n` +
 				`${separator}\n${reply}`;
+			if (episodeResults.source === 'lolhuman') {
+				reply += `\n\n_Tips: Ketik *${usedPrefix}otakudesu download ${extractQueryFromInput(target)} <nomor_ep>* untuk melihat semua mirror resolusi._`;
+			}
 			return m.reply(reply);
 		}
 		return m.reply('Maaf, tidak ditemukan informasi episode.');
 	}
 
 	if (subcmd === 'download') {
-		if (!args[1]) return m.reply(`Masukkan URL episode dari Otakudesu.\nContoh: ${usedPrefix}otakudesu download https://otakudesu.blog/episode/...`);
-		const downloadResults = await linkDownloadData(args[1]);
+		const restArgs = args.slice(1);
+		if (!restArgs.length) {
+			return m.reply(
+				`Masukkan URL episode atau judul anime.\nContoh:\n• ${usedPrefix}otakudesu download https://otakudesu.blog/episode/...\n• ${usedPrefix}otakudesu download boruto 1`
+			);
+		}
+
+		let epIndex = 1;
+		let targetParts = [...restArgs];
+		if (targetParts.length > 1 && /^\d+$/.test(targetParts[targetParts.length - 1])) {
+			epIndex = Number(targetParts.pop());
+		}
+		const target = targetParts.join(' ').trim();
+
+		const downloadResults = await linkDownloadData(target, epIndex);
 		if (downloadResults?.error) return m.reply(downloadResults.error);
 
 		if (downloadResults && downloadResults.episodes.length > 0) {

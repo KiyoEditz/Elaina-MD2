@@ -1,4 +1,4 @@
-import fs from 'fs';
+import path from 'path';
 import {
 	downloadYtVideo,
 	extractYoutubeUrl,
@@ -9,35 +9,45 @@ import {
 
 let handler = async (m, { conn, text, args, usedPrefix, command }) => {
 	const defaultQ = global.ytDefaultQuality || 1080;
+	const defaultLabel = defaultQ === 'highest' ? 'highest (tertinggi)' : `${defaultQ}p`;
 	if (!text) {
 		throw (
 			`Masukkan URL YouTube!\n\n` +
 			`Contoh:\n` +
 			`• ${usedPrefix + command} https://youtu.be/4rDOsvzTicY\n` +
 			`• ${usedPrefix + command} https://youtu.be/4rDOsvzTicY 1080\n` +
-			`• ${usedPrefix + command} https://youtu.be/4rDOsvzTicY 4k\n\n` +
-			`Resolusi tersedia: 360p, 480p, 720p, 1080p, 1440p (2K), 2160p (4K)\n` +
-			`Default: *${defaultQ}p*`
+			`• ${usedPrefix + command} https://youtu.be/4rDOsvzTicY 4k\n` +
+			`• ${usedPrefix + command} https://youtu.be/4rDOsvzTicY highest\n\n` +
+			`Resolusi tersedia: 360p, 480p, 720p, 1080p, 1440p (2K), 2160p (4K), 4320p (8K), *highest* (resolusi tertinggi yang tersedia)\n` +
+			`Default: *${defaultLabel}*`
 		);
 	}
 
 	const ytUrl = extractYoutubeUrl(text);
 	if (!ytUrl) {
-		throw `URL YouTube tidak valid!\n\nContoh:\n${usedPrefix + command} https://youtu.be/4rDOsvzTicY 1080`;
+		throw `URL YouTube tidak valid!\n\nContoh:\n${usedPrefix + command} https://youtu.be/4rDOsvzTicY highest`;
 	}
 
-	// Cari argumen kualitas selain URL (mendukung `.ytv <url> 1080` maupun `.ytv 1080 <url>`)
-	const qualityArg = (args || []).find((a) => !/^https?:\/\//i.test(a) && /^(360|480|720|1080|1440|2160|hd|fhd|fullhd|qhd|2k|4k|uhd)p?$/i.test(a));
+	// Cari argumen kualitas selain URL (mendukung `.ytv <url> highest` maupun `.ytv highest <url>`)
+	const qualityArg = (args || []).find(
+		(a) =>
+			!/^https?:\/\//i.test(a) &&
+			/^(360|480|720|1080|1440|2160|4320|hd|fhd|fullhd|qhd|2k|4k|8k|uhd|highest|max|best|tertinggi|ori|original)p?$/i.test(a)
+	);
 	const targetQuality = normalizeQuality(qualityArg, defaultQ);
+	const targetLabel = targetQuality === 'highest' ? 'highest (resolusi tertinggi)' : `${targetQuality}p`;
 
-	await m.reply(global.wait || `_Sedang mengunduh video YouTube (${targetQuality}p), mohon tunggu..._`);
+	await m.reply(`_Sedang mengunduh video YouTube (*${targetLabel}*), mohon tunggu..._`);
 
 	let result = null;
 	try {
 		result = await downloadYtVideo(ytUrl, targetQuality);
-		const user = global.db?.data?.users?.[m.sender] || {};
+		const senderJid = (conn?.getJid ? conn.getJid(m.sender) : m.sender) || m.sender;
+		const user = global.db?.data?.users?.[senderJid] || global.db?.data?.users?.[m.sender] || {};
 		const sendAsDoc = Boolean(user.useDocument) || result.size > WA_INLINE_VIDEO_LIMIT;
-		const safeName = `${sanitizeFilename(result.title)}_${result.quality}.mp4`;
+		const ext = (path.extname(result.filePath) || '.mp4').toLowerCase();
+		const mimetype = ext === '.mkv' ? 'video/x-matroska' : ext === '.webm' ? 'video/webm' : 'video/mp4';
+		const safeName = `${sanitizeFilename(result.title)}_${result.quality}${ext}`;
 
 		const capt =
 			`╭──── 〔 YOUTUBE VIDEO 〕 ─⬣\n` +
@@ -50,12 +60,12 @@ let handler = async (m, { conn, text, args, usedPrefix, command }) => {
 			`╰────────⬣` +
 			(result.size > WA_INLINE_VIDEO_LIMIT ? `\n_File > 64 MB, dikirim sebagai dokumen agar resolusi tetap utuh._` : '');
 
-		if (sendAsDoc) {
+		if (sendAsDoc || ext !== '.mp4') {
 			await conn.sendMessage(
 				m.chat,
 				{
-					document: fs.readFileSync(result.filePath),
-					mimetype: 'video/mp4',
+					document: { url: result.filePath },
+					mimetype,
 					fileName: safeName,
 					caption: capt,
 				},
@@ -65,9 +75,9 @@ let handler = async (m, { conn, text, args, usedPrefix, command }) => {
 			await conn.sendMessage(
 				m.chat,
 				{
-					video: fs.readFileSync(result.filePath),
+					video: { url: result.filePath },
 					caption: capt,
-					mimetype: 'video/mp4',
+					mimetype,
 					fileName: safeName,
 				},
 				{ quoted: m }

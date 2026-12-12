@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { writeExif } from '../lib/exif.js';
 
 // ==========================================
 // KONFIGURASI
@@ -98,6 +99,73 @@ function parseVideoOptions(args = []) {
         maxSeconds: custom.maxSeconds ?? CONFIG.videoMaxSeconds,
         maxBytes: custom.maxBytes ?? CONFIG.maxAnimStickerBytes
     };
+}
+
+// ==========================================
+// HELPER WATERMARK EXIF STIKER (global.packname & global.author)
+// ==========================================
+function parseWatermarkOptions(text = '') {
+    const defaultPack = (typeof global.packname === 'string' && global.packname.trim()) ? global.packname : 'Elaina-MD';
+    const defaultAuthor = (typeof global.author === 'string' && global.author.trim()) ? global.author : 'Elaina Bot';
+    const raw = String(text || '').trim();
+    if (!raw) {
+        return { packName: defaultPack, packPublish: defaultAuthor };
+    }
+
+    // Hapus URL audio dan opsi video (fps=, q=, size=, dst.) agar tidak ikut masuk ke watermark
+    let cleaned = raw
+        .replace(/https?:\/\/\S+/gi, ' ')
+        .replace(/\b(?:fps|q|quality|size|res|t|max|cap)=\d+\b/gi, ' ')
+        .trim();
+
+    if (!cleaned) {
+        return { packName: defaultPack, packPublish: defaultAuthor };
+    }
+
+    let packName = defaultPack;
+    let packPublish = defaultAuthor;
+
+    const packMatch = cleaned.match(/\b(?:pack|packname)=(?:"([^"]+)"|'([^']+)'|(\S+))/i);
+    const authorMatch = cleaned.match(/\b(?:author|wm)=(?:"([^"]+)"|'([^']+)'|(\S+))/i);
+    if (packMatch || authorMatch) {
+        if (packMatch) packName = (packMatch[1] || packMatch[2] || packMatch[3] || '').trim() || defaultPack;
+        if (authorMatch) packPublish = (authorMatch[1] || authorMatch[2] || authorMatch[3] || '').trim() || defaultAuthor;
+        return { packName, packPublish };
+    }
+
+    // Format standar stiker: "PackName|AuthorName"
+    if (cleaned.includes('|')) {
+        const [pPart, ...aParts] = cleaned.split('|');
+        const pVal = pPart.trim();
+        const aVal = aParts.join('|').trim();
+        if (pVal) packName = pVal;
+        if (aVal) packPublish = aVal;
+    }
+
+    return { packName, packPublish };
+}
+
+async function applyStickerWatermark(webpBuffer, watermarkOpts = {}) {
+    if (!Buffer.isBuffer(webpBuffer) || !isValidWebp(webpBuffer)) {
+        return webpBuffer;
+    }
+
+    const packName = watermarkOpts.packName ?? global.packname ?? 'Elaina-MD';
+    const packPublish = watermarkOpts.packPublish ?? global.author ?? 'Elaina Bot';
+
+    try {
+        const stamped = await writeExif(
+            { data: webpBuffer, mimetype: 'image/webp' },
+            { packName, packPublish }
+        );
+        if (Buffer.isBuffer(stamped) && isValidWebp(stamped)) {
+            return stamped;
+        }
+    } catch (err) {
+        console.warn('[AUDIOSTICKER] Gagal menyematkan watermark EXIF, lanjut tanpa EXIF:', err?.message || err);
+    }
+
+    return webpBuffer;
 }
 
 // ==========================================
@@ -630,13 +698,14 @@ function ensureAudioStickerProtoPatch() {
     }
 }
 
-async function sendAudioSticker(conn, chat, audioData, stickerData) {
+async function sendAudioSticker(conn, chat, audioData, stickerData, watermarkOpts = {}) {
     ensureAudioStickerProtoPatch();
 
     if (audioData.buffer.length > CONFIG.maxAudioStickerBytes) {
         throw new Error('Ukuran audio hasil konversi terlalu besar untuk stiker (maks ~950 KB).');
     }
 
+    const watermarkedSticker = await applyStickerWatermark(stickerData.buffer, watermarkOpts);
     const uploadOpts = { upload: conn.waUploadToServer, logger: conn.logger };
 
     const [audioMedia, stickerMedia] = await Promise.all([
@@ -650,7 +719,7 @@ async function sendAudioSticker(conn, chat, audioData, stickerData) {
         ),
         prepareWAMessageMedia(
             {
-                sticker: stickerData.buffer,
+                sticker: watermarkedSticker,
                 isAnimated: Boolean(stickerData.isAnimated)
             },
             uploadOpts
@@ -719,7 +788,7 @@ function clearPendingAudio(senderKey) {
 // ==========================================
 // HANDLER UTAMA
 // ==========================================
-let handler = async (m, { conn, args, usedPrefix, command }) => {
+let handler = async (m, { conn, text, args, usedPrefix, command }) => {
     const p = usedPrefix || '.';
     const q = m.quoted;
     const senderKey = m.sender || m.key?.participant || m.chat;
@@ -728,6 +797,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
         ? detectMedia(q)
         : { isAudio: false, isVideo: false, isImage: false, isSticker: false };
     const audioUrlArg = args.find((a) => /^https?:\/\//i.test(a || ''))?.trim() || null;
+    const watermarkOpts = parseWatermarkOptions(text || args.join(' '));
 
     if (
         !q &&
@@ -743,6 +813,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
             '*Cara 1 Langkah (Langsung Jadi):*',
             `• Kirim atau reply *Video* dengan *${p + command}* (stiker gerak + suara!)`,
             `• Custom video (opsional): *${p + command} fps=13 q=72 size=360*`,
+            `• Custom watermark (opsional): *${p + command} NamaPack|Author* (default mengikuti watermark bot)`,
             `• Kirim *Gambar* dengan caption *${p + command}* sambil *reply Audio/VN/Video*`,
             `• Atau reply/kirim *Gambar/Stiker* dengan *${p + command} https://link-audio.mp3*`,
             '',
@@ -778,7 +849,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
                 convertToWhatsAppOpus(audioRaw),
                 toStickerWebp(imgRaw, selfMedia.isSticker)
             ]);
-            await sendAudioSticker(conn, m.chat, audioData, stickerData);
+            await sendAudioSticker(conn, m.chat, audioData, stickerData, watermarkOpts);
             await react('✅');
             return;
         }
@@ -803,7 +874,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
                 convertToWhatsAppOpus(audioRaw),
                 toStickerWebp(imgRaw, isTargetSticker)
             ]);
-            await sendAudioSticker(conn, m.chat, audioData, stickerData);
+            await sendAudioSticker(conn, m.chat, audioData, stickerData, watermarkOpts);
             await react('✅');
             return;
         }
@@ -820,7 +891,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
                 videoToStickerWebp(videoBuf, videoOpts)
             ]);
 
-            await sendAudioSticker(conn, m.chat, audioData, stickerData);
+            await sendAudioSticker(conn, m.chat, audioData, stickerData, watermarkOpts);
             await react('✅');
             return;
         }
@@ -863,7 +934,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
 
             const imgRaw = await downloadMediaBuffer(imgTarget, conn);
             const stickerData = await toStickerWebp(imgRaw, isTargetSticker);
-            await sendAudioSticker(conn, m.chat, stored, stickerData);
+            await sendAudioSticker(conn, m.chat, stored, stickerData, watermarkOpts);
 
             clearPendingAudio(senderKey);
             await react('✅');
