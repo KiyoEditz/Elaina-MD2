@@ -70,21 +70,6 @@ handler.all = async function (m) {
 		global.u = this.clockString ? this.clockString(_uptime) : '';
 		global.ephemeral = '86400';
 
-		const ad = this.pickRandom([
-			{ body: 'Follow IG Owner', sourceUrl: global.instagram || 'https://www.instagram.com/kiyoeditz' },
-			{ body: 'GC BOT', sourceUrl: this.pickRandom(global.link || []) || global.source || '' },
-		]);
-
-		global.adReply = {
-			contextInfo: {
-				externalAdReply: {
-					title: this.user?.name || global.namebot || 'Bot',
-					thumbnail: logoBuffer,
-					...ad,
-				},
-			},
-		};
-
 		global.fakeImgReply = {
 			quoted: {
 				key: {

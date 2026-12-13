@@ -1,5 +1,4 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { UguuSe } from '../lib/uploadImage.js';
 
 let handler = async (m, { conn, args, usedPrefix, command }) => {
   let text;
@@ -52,19 +51,29 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
 
       if (!responseText) throw (lastErr || new Error('Response kosong dari Gemini API.'));
 
-      await conn.sendMessage(m.chat, {
-        text: responseText,
-        contextInfo: {
-          externalAdReply: {
-            title: 'GEMINI AI',
-            body: 'Google Generative AI',
-            thumbnailUrl: thumbUrl,
-            sourceUrl: 'https://gemini.google.com',
-            mediaType: 1,
-            renderLargerThumbnail: true
-          }
-        }
-      }, { quoted: m });
+      const caption = [
+        '╭─ •  *✦ GEMINI AI ✦*',
+        '│ _Google Generative AI_',
+        '╰──── •',
+        '',
+        responseText.trim(),
+        '',
+        '🔗 _https://gemini.google.com_'
+      ].join('\n');
+
+      try {
+        await conn.sendMessage(
+          m.chat,
+          {
+            image: { url: thumbUrl },
+            caption,
+          },
+          { quoted: m }
+        );
+      } catch (imgErr) {
+        console.error('[ai-gemini] gagal kirim gambar, fallback ke teks:', imgErr);
+        await conn.sendMessage(m.chat, { text: caption }, { quoted: m });
+      }
     } else {
       // Mode gambar / vision
       if (!/image\/(png|jpe?g|webp)/.test(mime)) {
@@ -97,25 +106,40 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
 
       if (!responseText) throw (lastErr || new Error('Response kosong dari Gemini Vision API.'));
 
-      // Upload untuk thumbnail externalAdReply jika memungkinkan
-      try {
-        const uploadResult = await UguuSe(media).catch(() => null);
-        if (uploadResult?.url) thumbUrl = uploadResult.url;
-      } catch { }
+      const caption = [
+        '╭─ •  *✦ GEMINI VISION ✦*',
+        '│ _Google Generative AI Multimodal_',
+        '╰──── •',
+        '',
+        responseText.trim(),
+        '',
+        '🔗 _https://gemini.google.com_'
+      ].join('\n');
 
-      await conn.sendMessage(m.chat, {
-        text: responseText,
-        contextInfo: {
-          externalAdReply: {
-            title: 'GEMINI VISION',
-            body: 'Google Generative AI Multimodal',
-            thumbnailUrl: thumbUrl,
-            sourceUrl: 'https://gemini.google.com',
-            mediaType: 1,
-            renderLargerThumbnail: true
-          }
+      try {
+        await conn.sendMessage(
+          m.chat,
+          {
+            image: media,
+            caption,
+          },
+          { quoted: m }
+        );
+      } catch {
+        try {
+          await conn.sendMessage(
+            m.chat,
+            {
+              image: { url: thumbUrl },
+              caption,
+            },
+            { quoted: m }
+          );
+        } catch (imgErr) {
+          console.error('[ai-gemini] gagal kirim gambar vision, fallback ke teks:', imgErr);
+          await conn.sendMessage(m.chat, { text: caption }, { quoted: m });
         }
-      }, { quoted: m });
+      }
     }
 
     await conn.sendMessage(m.chat, {

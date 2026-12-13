@@ -59,22 +59,17 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 		return m.reply('Maaf, server GPT-4 sedang sibuk. Silakan coba beberapa saat lagi.');
 	}
 
-	await conn.sendMessage(
-		m.chat,
-		{
-			text: responseText,
-			contextInfo: {
-				externalAdReply: {
-					title: 'GPT-4o (OPENAI)',
-					body: 'Advanced Generative Intelligence',
-					mediaType: 1,
-					renderLargerThumbnail: false,
-					sourceUrl: 'https://openai.com'
-				}
-			}
-		},
-		{ quoted: m }
-	);
+	const formattedText = [
+		'╭─ •  *✦ GPT-4o (OPENAI) ✦*',
+		'│ _Advanced Generative Intelligence_',
+		'╰──── •',
+		'',
+		responseText.trim(),
+		'',
+		'🔗 _https://openai.com_'
+	].join('\n');
+
+	await conn.sendMessage(m.chat, { text: formattedText }, { quoted: m });
 	await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 };
 

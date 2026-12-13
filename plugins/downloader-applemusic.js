@@ -26,37 +26,54 @@ const handler = async (m, { conn, args, usedPrefix, command }) => {
 
             if (downJson?.status && downJson.data?.download_url) {
                 let data = downJson.data;
-                let caption = `*Title:* ${data.name}\n` +
-                              `*Artist:* ${data.artist}\n` +
-                              `*Album:* ${data.albumname}\n` +
-                              `*Duration:* ${data.duration}\n` +
-                              `*Link:* ${data.url}`;
+                let caption = [
+                    '╭─ •  *🍎 APPLE MUSIC*',
+                    `│ ◦ *Title:* ${data.name}`,
+                    `│ ◦ *Artist:* ${data.artist}`,
+                    `│ ◦ *Album:* ${data.albumname}`,
+                    `│ ◦ *Duration:* ${data.duration}`,
+                    `│ ◦ *Link:* ${data.url}`,
+                    '╰──── •'
+                ].join('\n');
+
+                let thumb = data.thumb || item.image;
+                if (thumb) {
+                    try {
+                        await conn.sendMessage(m.chat, {
+                            image: { url: thumb },
+                            caption
+                        }, { quoted: m });
+                    } catch (imgErr) {
+                        console.error('[applemusic] gagal kirim gambar, fallback ke teks:', imgErr);
+                        await conn.sendMessage(m.chat, { text: caption }, { quoted: m });
+                    }
+                } else {
+                    await conn.sendMessage(m.chat, { text: caption }, { quoted: m });
+                }
+
                 await conn.sendMessage(m.chat, {
                     audio: { url: data.download_url },
                     mimetype: 'audio/mp4',
                     fileName: `${data.name}.m4a`,
-                    caption: caption,
-                    ptt: true,
-                    contextInfo: {
-                        externalAdReply: {
-                            title: data.name,
-                            body: data.artist,
-                            thumbnailUrl: data.thumb,
-                            mediaUrl: data.url,
-                            mediaType: 1,
-                            showAdAttribution: true,
-                            renderLargerThumbnail: true,
-                            sourceUrl: data.url
-                        }
-                    }
+                    ptt: true
                 }, { quoted: m });
             } else {
-                let teks = `*Title:* ${item.title}\n*Artist:* ${item.artist}\n*Link:* ${item.link}`;
+                let teks = [
+                    '╭─ •  *🍎 APPLE MUSIC*',
+                    `│ ◦ *Title:* ${item.title}`,
+                    `│ ◦ *Artist:* ${item.artist}`,
+                    `│ ◦ *Link:* ${item.link}`,
+                    '╰──── •'
+                ].join('\n');
                 if (item.image) {
-                    await conn.sendMessage(m.chat, {
-                        image: { url: item.image },
-                        caption: teks
-                    }, { quoted: m });
+                    try {
+                        await conn.sendMessage(m.chat, {
+                            image: { url: item.image },
+                            caption: teks
+                        }, { quoted: m });
+                    } catch {
+                        await m.reply(teks);
+                    }
                 } else {
                     await m.reply(teks);
                 }

@@ -1,15 +1,3 @@
-import { Jimp } from 'jimp';
-
-const resize = async (image, width, height) => {
-    try {
-        const read = await Jimp.read(image);
-        const data = await read.resize({ w: width, h: height }).getBuffer('image/jpeg');
-        return data;
-    } catch {
-        return image;
-    }
-};
-
 import {
     emoji_role,
     sesi,
@@ -52,6 +40,32 @@ import {
 
 let thumb =
     "https://user-images.githubusercontent.com/72728486/235316834-f9f84ba0-8df3-4444-81d8-db5270995e6d.jpg";
+
+const sendWerewolf = async (conn, jid, caption, { mentions, quoted } = {}) => {
+    const baseOpts = mentions?.length ? { mentions } : {};
+    const sendOpts = quoted ? { quoted } : {};
+    try {
+        await conn.sendMessage(
+            jid,
+            {
+                image: { url: thumb },
+                caption,
+                ...baseOpts,
+            },
+            sendOpts
+        );
+    } catch (imgErr) {
+        console.error('[game-wwgc] gagal kirim gambar, fallback ke teks:', imgErr);
+        await conn.sendMessage(
+            jid,
+            {
+                text: caption,
+                ...baseOpts,
+            },
+            sendOpts
+        );
+    }
+};
 
 let handler = async (m, {
     conn,
@@ -113,33 +127,22 @@ let handler = async (m, {
         };
         ww[chat].player.push(data);
         let player = [];
-        let text = `\n*⌂ W E R E W O L F - P L A Y E R*\n\n`;
+        let listPlayer = "";
         for (let i = 0; i < ww[chat].player.length; i++) {
-            text += `${ww[chat].player[i].number}) @${ww[chat].player[i].id.replace(
+            listPlayer += `│ ${ww[chat].player[i].number}) @${ww[chat].player[i].id.replace(
                 "@s.whatsapp.net",
                 ""
             )}\n`;
             player.push(ww[chat].player[i].id);
         }
-        text += "\nJumlah player minimal adalah 5 dan maximal 15";
-        conn.sendMessage(
-            m.chat, {
-            text: text.trim(),
-            contextInfo: {
-                externalAdReply: {
-                    title: "W E R E W O L F",
-                    mediaType: 1,
-                    renderLargerThumbnail: true,
-                    thumbnail: await resize(thumb, 300, 175),
-                    sourceUrl: "",
-                    mediaUrl: thumb,
-                },
-                mentionedJid: player,
-            },
-        }, {
-            quoted: m
-        }
-        );
+        let text = [
+            "╭─ •  *🐺 W E R E W O L F - P L A Y E R*",
+            listPlayer.trimEnd(),
+            "╰──── •",
+            "",
+            "_Jumlah player minimal adalah 5 dan maximal 15_"
+        ].join("\n");
+        await sendWerewolf(conn, m.chat, text, { mentions: player, quoted: m });
 
         // [ Game Play ]
     } else if (value === "start") {
@@ -270,20 +273,13 @@ let handler = async (m, {
                 }
             }
         }
-        await conn.sendMessage(m.chat, {
-            text: "*⌂ W E R E W O L F - G A M E*\n\nGame telah dimulai, para player akan memerankan perannya masing masing, silahkan cek chat pribadi untuk melihat role kalian. Berhati-hatilah para warga, mungkin malam ini adalah malah terakhir untukmu",
-            contextInfo: {
-                externalAdReply: {
-                    title: "W E R E W O L F",
-                    mediaType: 1,
-                    renderLargerThumbnail: true,
-                    thumbnail: await resize(thumb, 300, 175),
-                    sourceUrl: "",
-                    mediaUrl: thumb,
-                },
-                mentionedJid: player,
-            },
-        });
+        const startText = [
+            "╭─ •  *🐺 W E R E W O L F - G A M E*",
+            "╰──── •",
+            "",
+            "Game telah dimulai, para player akan memerankan perannya masing-masing. Silahkan cek chat pribadi untuk melihat role kalian. Berhati-hatilah para warga, mungkin malam ini adalah malam terakhir untukmu."
+        ].join("\n");
+        await sendWerewolf(conn, m.chat, startText, { mentions: player });
         await run(conn, chat, ww);
     } else if (value === "vote") {
         if (!ww[chat]) return m.reply("Belum ada sesi permainan");
@@ -336,9 +332,9 @@ let handler = async (m, {
         if (ww[chat].player.length === 0)
             return m.reply("Sesi permainan belum memiliki player");
         let player = [];
-        let text = "\n*⌂ W E R E W O L F - G A M E*\n\nLIST PLAYER:\n";
+        let listPlayer = "";
         for (let i = 0; i < ww[chat].player.length; i++) {
-            text += `(${ww[chat].player[i].number}) @${ww[chat].player[i].id.replace(
+            listPlayer += `│ (${ww[chat].player[i].number}) @${ww[chat].player[i].id.replace(
                 "@s.whatsapp.net",
                 ""
             )} ${ww[chat].player[i].isdead === true
@@ -347,50 +343,32 @@ let handler = async (m, {
                 }\n`;
             player.push(ww[chat].player[i].id);
         }
-        conn.sendMessage(
-            m.chat, {
-            text: text,
-            contextInfo: {
-                externalAdReply: {
-                    title: "W E R E W O L F",
-                    mediaType: 1,
-                    renderLargerThumbnail: true,
-                    thumbnail: await resize(thumb, 300, 175),
-                    sourceUrl: "",
-                    mediaUrl: thumb,
-                },
-                mentionedJid: player,
-            },
-        }, {
-            quoted: m
-        }
-        );
+        let text = [
+            "╭─ •  *🐺 W E R E W O L F - G A M E*",
+            "│ *LIST PLAYER:*",
+            listPlayer.trimEnd(),
+            "╰──── •"
+        ].join("\n");
+        await sendWerewolf(conn, m.chat, text, { mentions: player, quoted: m });
     } else {
-        let text = `\n*⌂ W E R E W O L F - G A M E*\n\nPermainan Sosial Yang Berlangsung Dalam Beberapa Putaran/ronde. Para Pemain Dituntut Untuk Mencari Seorang Penjahat Yang Ada Dipermainan. Para Pemain Diberi Waktu, Peran, Serta Kemampuannya Masing-masing Untuk Bermain Permainan Ini\n\n*⌂ C O M M A N D*\n`;
-        text += ` • ww create\n`;
-        text += ` • ww join\n`;
-        text += ` • ww start\n`;
-        text += ` • ww exit\n`;
-        text += ` • ww delete\n`;
-        text += ` • ww player\n`;
-        text += `\nPermainan ini dapat dimainkan oleh 5 sampai 15 orang.`;
-        conn.sendMessage(
-            m.chat, {
-            text: text.trim(),
-            contextInfo: {
-                externalAdReply: {
-                    title: "W E R E W O L F",
-                    mediaType: 1,
-                    renderLargerThumbnail: true,
-                    thumbnail: await resize(thumb, 300, 175),
-                    sourceUrl: "",
-                    mediaUrl: thumb,
-                },
-            },
-        }, {
-            quoted: m
-        }
-        );
+        let text = [
+            "╭─ •  *🐺 W E R E W O L F - G A M E*",
+            "╰──── •",
+            "",
+            "Permainan sosial yang berlangsung dalam beberapa putaran/ronde. Para pemain dituntut untuk mencari seorang penjahat yang ada di permainan. Para pemain diberi waktu, peran, serta kemampuannya masing-masing untuk bermain permainan ini.",
+            "",
+            "╭─ •  *⌂ C O M M A N D*",
+            "│ ◦ ww create",
+            "│ ◦ ww join",
+            "│ ◦ ww start",
+            "│ ◦ ww exit",
+            "│ ◦ ww delete",
+            "│ ◦ ww player",
+            "╰──── •",
+            "",
+            "_Permainan ini dapat dimainkan oleh 5 sampai 15 orang._"
+        ].join("\n");
+        await sendWerewolf(conn, m.chat, text, { quoted: m });
     }
 }
 handler.help = ['werewolf'];

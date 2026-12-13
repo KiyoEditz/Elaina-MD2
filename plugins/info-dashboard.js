@@ -1,4 +1,4 @@
-let handler = async (m) => {
+let handler = async (m, { conn }) => {
 	let stats = Object.entries(db.data.stats)
 		.map(([key, val]) => {
 			let name = Array.isArray(plugins[key]?.help) ? plugins[key]?.help.join(' , ') : plugins[key]?.help || key;
@@ -15,7 +15,26 @@ let handler = async (m) => {
 		})
 		.join('\n\n');
 
-	conn.adReply(m.chat, handlers, 'https://telegra.ph/file/cf4f28ed3b9ebdfb30adc.png', m, { title: 'D A S H B O A R D' });
+	const caption = [
+		'╭─ •  *✦ D A S H B O A R D ✦*',
+		'╰──── •',
+		'',
+		handlers,
+	].join('\n');
+
+	try {
+		await conn.sendMessage(
+			m.chat,
+			{
+				image: { url: 'https://telegra.ph/file/cf4f28ed3b9ebdfb30adc.png' },
+				caption,
+			},
+			{ quoted: m }
+		);
+	} catch (imgErr) {
+		console.error('[dashboard] gagal kirim gambar, fallback ke teks:', imgErr);
+		await conn.sendMessage(m.chat, { text: caption }, { quoted: m });
+	}
 };
 
 handler.help = ['dashboard'];

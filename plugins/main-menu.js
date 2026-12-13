@@ -10,23 +10,6 @@ const readMore = more.repeat(4001);
 let desc = '';
 
 let handler = async (m, { conn, usedPrefix: _p, args }) => {
-	let fakeOption = {
-		key: {
-			remoteJid: 'status@broadcast',
-			participant: '0@s.whatsapp.net',
-			fromMe: false,
-		},
-		message: {
-			imageMessage: {
-				//mimetype: "image/jpeg",
-				caption: `${global.namebot || 'Elaina-MD'} WhatsApp`,
-				thumbnail: Buffer.isBuffer(global.menu) ? global.menu : (fs.existsSync('./media/menu.jpg') ? fs.readFileSync('./media/menu.jpg') : undefined),
-				mediaType: 1,
-				renderLargerThumbnail: true,
-			},
-		},
-	};
-
 	let defaultMenu = {
 		before: `
 ╔══════════════
@@ -371,54 +354,7 @@ _%ucap *%name!*_
 		};
 
 		text = text.replace(new RegExp(`%(${Object.keys(replace).sort((a, b) => b.length - a.length).join('|')})`, 'g'), (_, n) => '' + replace[n]);
-		/*
-				try {
-					await conn.sendMessage(
-						m.chat,
-						{
-							text: text,
-							contextInfo: {
-								mentionedJid: [m.sender],
-								externalAdReply: {
-									title: date,
-									mediaType: 1,
-									previewType: 0,
-									renderLargerThumbnail: true,
-									thumbnailUrl: 'https://telegra.ph/file/cce9ab4551f7150f1970d.jpg',
-									sourceUrl: global.source || 'https://whatsapp.com/channel/0029ValggF79mrGXnImOmk1F',
-								},
-							},
-						},
-						{ quoted: m }
-					);
-				} catch {
-					await conn.relayMessage(
-						m.chat,
-						{
-							extendedTextMessage: {
-								text: text,
-								contextInfo: {
-									mentionedJid: [m.sender],
-									externalAdReply: {
-										title: date,
-										mediaType: 1,
-										previewType: 0,
-										renderLargerThumbnail: true,
-										thumbnailUrl: 'https://telegra.ph/file/cce9ab4551f7150f1970d.jpg',
-										sourceUrl: global.source || 'https://whatsapp.com/channel/0029ValggF79mrGXnImOmk1F',
-									},
-								},
-								mentions: [m.sender],
-							},
-						},
-						{}
-					);
-				}
-			} catch (e) {
-				console.error(e);
-				m.reply('Terjadi kesalahan saat menampilkan menu.');
-			}
-				*/
+
 		try {
 			await conn.sendMessage(
 				m.chat,

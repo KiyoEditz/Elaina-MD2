@@ -9,6 +9,9 @@ config.js
 *cookies*.txt
 www.youtube.com_cookies.txt
 
+# Private plugins (hardcoded credentials)
+plugins/private-*.js
+
 # WhatsApp sessions & Auth databases
 sessions/
 sessions

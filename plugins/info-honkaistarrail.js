@@ -58,28 +58,39 @@ const handler = async (m, { text, conn }) => {
     } else {
         try {
             const character = await searchCharacter(text);
-            const message = `
-📖 *Detail Karakter*
-⭐ *Nama*: ${character.name}
-💖 *HP*: ${character.hp}
-⚔️ *ATK*: ${character.atk}
-🛡️ *DEF*: ${character.def}
-🚀 *Speed*: ${character.speed}
-🎯 *Taunt*: ${character.taunt}
-📷 *Gambar*: ${character.image}
-`.trim();
+            const caption = [
+                '╭─ •  *✦ HONKAI: STAR RAIL ✦*',
+                '│ _Detail Statistik Karakter_',
+                '├──── •',
+                `│ ⭐ *Nama:* ${character.name}`,
+                `│ 💖 *HP:* ${character.hp}`,
+                `│ ⚔️ *ATK:* ${character.atk}`,
+                `│ 🛡️ *DEF:* ${character.def}`,
+                `│ 🚀 *Speed:* ${character.speed}`,
+                `│ 🎯 *Taunt:* ${character.taunt}`,
+                '╰──── •',
+            ].join('\n');
 
-            return conn.sendMessage(m.chat, {
-                text: message,
-                contextInfo: {
-                    externalAdReply: {
-                        title: character.name,
-                        body: 'Detail Statistik Karakter',
-                        thumbnailUrl: character.image,
-                        mediaType: 1,
-                    },
-                },
-            }, { quoted: m });
+            if (character.image) {
+                try {
+                    return await conn.sendMessage(
+                        m.chat,
+                        {
+                            image: { url: character.image },
+                            caption,
+                        },
+                        { quoted: m }
+                    );
+                } catch (imgErr) {
+                    console.error('[honkai-star] gagal kirim gambar, fallback ke teks:', imgErr);
+                }
+            }
+
+            return await conn.sendMessage(
+                m.chat,
+                { text: `${caption}${character.image ? `\n📷 *Gambar:* ${character.image}` : ''}` },
+                { quoted: m }
+            );
         } catch (error) {
             return conn.sendMessage(m.chat, { text: `${error}` }, { quoted: m });
         }

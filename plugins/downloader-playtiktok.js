@@ -9,25 +9,19 @@ const handler = async (m, { conn, args, usedPrefix, command }) => {
         if (!json.status || !json.data || !json.data.length) return m.reply('Video TikTok tidak ditemukan.');
 
         let vid = json.data[0];
-        let caption = `*Title:* ${vid.title}\n` +
-                      `*Author:* ${vid.author}\n` +
-                      `*Views:* ${vid.views?.toLocaleString?.() || vid.views}\n` +
-                      `*Description:* ${vid.desc || '-'}`;
+        let caption = [
+            '╭─ •  *🎵 TIKTOK PLAY*',
+            `│ ◦ *Title:* ${vid.title}`,
+            `│ ◦ *Author:* ${vid.author}`,
+            `│ ◦ *Views:* ${vid.views?.toLocaleString?.() || vid.views}`,
+            `│ ◦ *Description:* ${vid.desc || '-'}`,
+            `│ ◦ *Link:* ${vid.url}`,
+            '╰──── •'
+        ].join('\n');
 
         await conn.sendMessage(m.chat, {
             video: { url: vid.url },
-            caption,
-            contextInfo: {
-                externalAdReply: {
-                    showAdAttribution: true,
-                    title: vid.title,
-                    body: `By ${vid.author}`,
-                    mediaType: 1,
-                    thumbnailUrl: vid.thumbnail,
-                    mediaUrl: vid.url,
-                    sourceUrl: vid.url
-                }
-            }
+            caption
         }, { quoted: m });
     } catch (e) {
         console.error(e);

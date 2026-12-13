@@ -18,28 +18,41 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 		const video = results?.videos?.[0];
 		if (!video) throw new Error('Lagu tidak ditemukan di YouTube.');
 
-		const { title, videoId, url, timestamp, ago, views, description, thumbnail } = video;
-		const infoText = `╭─ •  *P L A Y*\n│ ◦ *Title*: ${title}\n│ ◦ *Duration*: ${timestamp}\n│ ◦ *Upload*: ${ago}\n│ ◦ *Views*: ${formatViews(views)}\n│ ◦ *ID*: ${videoId}\n╰──── •\n${global.set?.footer || global.wm || ''}`;
+		const { title, videoId, url, timestamp, ago, views, thumbnail } = video;
+		const footer = global.set?.footer || global.wm || '';
+		const infoText = [
+			'╭─ •  *🎵 P L A Y*',
+			`│ ◦ *Title:* ${title}`,
+			`│ ◦ *Duration:* ${timestamp}`,
+			`│ ◦ *Upload:* ${ago}`,
+			`│ ◦ *Views:* ${formatViews(views)}`,
+			`│ ◦ *ID:* ${videoId}`,
+			`│ ◦ *URL:* ${url}`,
+			'╰──── •',
+			...(footer ? [footer] : []),
+		].join('\n');
 
-		await conn.sendMessage(
-			m.chat,
-			{
-				text: infoText,
-				contextInfo: {
-					mentionedJid: [m.sender],
-					externalAdReply: {
-						title: 'P L A Y',
-						body: description || title,
-						mediaType: 1,
-						previewType: 0,
-						renderLargerThumbnail: true,
-						thumbnailUrl: thumbnail,
-						sourceUrl: url,
-					},
+		try {
+			await conn.sendMessage(
+				m.chat,
+				{
+					image: { url: thumbnail },
+					caption: infoText,
+					mentions: [m.sender],
 				},
-			},
-			{ quoted: m }
-		);
+				{ quoted: m }
+			);
+		} catch (imgErr) {
+			console.error('[downloader-play] gagal kirim thumbnail, fallback ke teks:', imgErr);
+			await conn.sendMessage(
+				m.chat,
+				{
+					text: infoText,
+					mentions: [m.sender],
+				},
+				{ quoted: m }
+			);
+		}
 
 		result = await downloadYtAudio(url);
 		const safeTitle = sanitizeFilename(result.title || title);

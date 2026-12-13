@@ -44,23 +44,29 @@ Gunakan bahasa Indonesia yang santai, ekspresif, dan sesekali gunakan sentuhan p
 
 		if (!response) throw (lastErr || new Error('Response kosong dari Elaina AI.'));
 
-		await conn.sendMessage(
-			m.chat,
-			{
-				text: response,
-				contextInfo: {
-					externalAdReply: {
-						title: '✦ ELAINA AI ASSISTANT ✦',
-						body: 'The Wandering Witch',
-						thumbnailUrl: 'https://telegra.ph/file/cce9ab4551f7150f1970d.jpg',
-						mediaType: 1,
-						renderLargerThumbnail: true,
-						sourceUrl: 'https://github.com/KiyoEditz/Elaina-MD2'
-					}
-				}
-			},
-			{ quoted: m }
-		);
+		const caption = [
+			'╭─ •  *✦ ELAINA AI ASSISTANT ✦*',
+			'│ _The Wandering Witch_',
+			'╰──── •',
+			'',
+			response.trim(),
+			'',
+			'🔗 _https://github.com/KiyoEditz/Elaina-MD2_'
+		].join('\n');
+
+		try {
+			await conn.sendMessage(
+				m.chat,
+				{
+					image: { url: 'https://telegra.ph/file/cce9ab4551f7150f1970d.jpg' },
+					caption,
+				},
+				{ quoted: m }
+			);
+		} catch (imgErr) {
+			console.error('[ai-elaina] gagal kirim gambar, fallback ke teks:', imgErr);
+			await conn.sendMessage(m.chat, { text: caption }, { quoted: m });
+		}
 	} catch (error) {
 		console.error(error);
 		m.reply(`Maaf ya, sihir Elaina sedang ada gangguan: ${error.message || error}`);

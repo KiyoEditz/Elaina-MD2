@@ -79,22 +79,17 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 		return m.reply('Maaf, semua server Claude AI sedang sibuk. Coba beberapa saat lagi.');
 	}
 
-	await conn.sendMessage(
-		m.chat,
-		{
-			text: responseText,
-			contextInfo: {
-				externalAdReply: {
-					title: 'CLAUDE 3.5 SONNET',
-					body: 'Anthropic AI Assistant',
-					mediaType: 1,
-					renderLargerThumbnail: false,
-					sourceUrl: 'https://claude.ai'
-				}
-			}
-		},
-		{ quoted: m }
-	);
+	const formattedText = [
+		'╭─ •  *✦ CLAUDE 3.5 SONNET ✦*',
+		'│ _Anthropic AI Assistant_',
+		'╰──── •',
+		'',
+		responseText.trim(),
+		'',
+		'🔗 _https://claude.ai_'
+	].join('\n');
+
+	await conn.sendMessage(m.chat, { text: formattedText }, { quoted: m });
 	await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 };
 

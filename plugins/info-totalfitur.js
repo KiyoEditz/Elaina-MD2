@@ -1,6 +1,24 @@
-let handler = async (m) => {
+let handler = async (m, { conn }) => {
 	let total = Object.values(global.plugins).filter((v) => v.help && v.tags).length;
-	conn.adReply(m.chat, `Total Fitur Bot Saat ini: ${total}`, './media/thumbnail.jpg', m, { title: 'Total Cintaku Padamu' });
+	const caption = [
+		'╭─ •  *✦ TOTAL CINTAKU PADAMU ✦*',
+		`│ ◦ Total Fitur Bot Saat ini: *${total}*`,
+		'╰──── •',
+	].join('\n');
+
+	try {
+		await conn.sendMessage(
+			m.chat,
+			{
+				image: { url: './media/thumbnail.jpg' },
+				caption,
+			},
+			{ quoted: m }
+		);
+	} catch (imgErr) {
+		console.error('[totalfitur] gagal kirim gambar, fallback ke teks:', imgErr);
+		await conn.sendMessage(m.chat, { text: caption }, { quoted: m });
+	}
 };
 
 handler.help = ['totalfitur'];

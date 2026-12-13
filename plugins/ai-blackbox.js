@@ -78,18 +78,17 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 
 		if (!responseMessage) throw new Error('Response kosong dari Blackbox API.');
 
-		await conn.sendMessage(m.chat, {
-			text: responseMessage,
-			contextInfo: {
-				externalAdReply: {
-					title: 'BLACKBOX AI',
-					body: 'AI Code & Chat Assistant',
-					mediaType: 1,
-					renderLargerThumbnail: false,
-					sourceUrl: 'https://www.blackbox.ai'
-				}
-			}
-		}, { quoted: m });
+		const formattedText = [
+			'╭─ •  *✦ BLACKBOX AI ✦*',
+			'│ _AI Code & Chat Assistant_',
+			'╰──── •',
+			'',
+			responseMessage.trim(),
+			'',
+			'🔗 _https://www.blackbox.ai_'
+		].join('\n');
+
+		await conn.sendMessage(m.chat, { text: formattedText }, { quoted: m });
 		await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 	} catch (error) {
 		console.error(error);
