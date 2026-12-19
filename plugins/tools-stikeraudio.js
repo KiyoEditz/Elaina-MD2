@@ -21,6 +21,7 @@ import { randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { writeExif } from '../lib/exif.js';
+import { convertToWhatsAppOpus as convertOpusCore } from '../lib/converter.js';
 
 // ==========================================
 // KONFIGURASI
@@ -189,99 +190,15 @@ function runFFmpeg(args) {
     });
 }
 
-function buildAudioMetaFromPCM(pcmBuf) {
-    const totalSamples = Math.floor(pcmBuf.length / 2); // s16le = 2 bytes per sample
-    if (totalSamples <= 0) {
-        throw new Error('Hasil dekode audio kosong atau tidak valid.');
-    }
-
-    const seconds = Math.max(1, Math.round(totalSamples / CONFIG.audioSampleRate));
-    const bars = CONFIG.waveformBars;
-    const blockSize = Math.max(1, Math.floor(totalSamples / bars));
-    const rawBars = new Array(bars).fill(0);
-
-    for (let b = 0; b < bars; b++) {
-        const start = b * blockSize;
-        const end = Math.min(totalSamples, start + blockSize);
-        let sum = 0;
-        for (let i = start; i < end; i++) {
-            sum += Math.abs(pcmBuf.readInt16LE(i * 2));
-        }
-        rawBars[b] = sum / Math.max(1, end - start);
-    }
-
-    const peakBar = Math.max(...rawBars, 1);
-    const waveform = Buffer.from(
-        rawBars.map((v) => Math.min(100, Math.round((v / peakBar) * 100)))
-    );
-
-    return { seconds, waveform };
-}
-
 /**
- * Pipeline 2-tahap (Input -> Raw PCM -> OGG Opus) untuk menghindari
- * bug timestamp/priming MP4 yang ditolak decoder WhatsApp Android.
+ * Pipeline 2-tahap (Input -> Raw PCM -> OGG Opus) terpusat dari lib/converter.js
+ * untuk menghindari bug timestamp/priming MP4 yang ditolak decoder WhatsApp Android.
  */
 async function convertToWhatsAppOpus(buffer, maxSeconds = CONFIG.audioMaxSeconds) {
-    const id = randomBytes(8).toString('hex');
-    const fIn = join(tmpdir(), `astk_${id}.in`);
-    const fPcm = join(tmpdir(), `astk_${id}.pcm`);
-    const fOgg = join(tmpdir(), `astk_${id}.ogg`);
-
-    try {
-        await writeFile(fIn, buffer);
-
-        // Tahap 1: Decode bersih ke Raw PCM s16le mono 48kHz
-        await runFFmpeg([
-            '-y', '-i', fIn,
-            '-map', '0:a:0', '-vn', '-t', String(maxSeconds),
-            '-ac', String(CONFIG.audioChannels),
-            '-ar', String(CONFIG.audioSampleRate),
-            '-acodec', 'pcm_s16le',
-            '-f', 's16le',
-            fPcm
-        ]);
-
-        // Tahap 2: Encode PCM -> OGG Opus bersih
-        await runFFmpeg([
-            '-y',
-            '-f', 's16le',
-            '-ar', String(CONFIG.audioSampleRate),
-            '-ac', String(CONFIG.audioChannels),
-            '-i', fPcm,
-            '-c:a', 'libopus',
-            '-b:a', CONFIG.audioBitrate,
-            '-ac', String(CONFIG.audioChannels),
-            '-ar', String(CONFIG.audioSampleRate),
-            '-avoid_negative_ts', 'make_zero',
-            '-f', 'ogg',
-            fOgg
-        ]);
-
-        const [pcmBuf, oggBuf] = await Promise.all([readFile(fPcm), readFile(fOgg)]);
-
-        if (
-            oggBuf.length < 32 ||
-            oggBuf.subarray(0, 4).toString('ascii') !== 'OggS' ||
-            !oggBuf.includes(Buffer.from('OpusHead'))
-        ) {
-            throw new Error('Format output OGG Opus tidak valid.');
-        }
-
-        const { seconds, waveform } = buildAudioMetaFromPCM(pcmBuf);
-        return {
-            buffer: oggBuf,
-            mimetype: 'audio/ogg; codecs=opus',
-            seconds,
-            waveform
-        };
-    } finally {
-        await Promise.all([
-            unlink(fIn).catch(() => {}),
-            unlink(fPcm).catch(() => {}),
-            unlink(fOgg).catch(() => {})
-        ]);
-    }
+    return convertOpusCore(buffer, {
+        maxSeconds,
+        bitrate: CONFIG.audioBitrate
+    });
 }
 
 function isValidWebp(buffer) {

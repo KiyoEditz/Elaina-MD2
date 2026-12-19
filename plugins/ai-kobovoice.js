@@ -1,4 +1,5 @@
 import WebSocket from 'ws';
+import { convertSourceToWhatsAppOpus } from '../lib/converter.js';
 
 let handler = async (m, { conn, usedPrefix, command }) => {
 	let q = m.quoted ? m.quoted : m;
@@ -102,14 +103,17 @@ let handler = async (m, { conn, usedPrefix, command }) => {
 		};
 
 		let voiceUrl = await koboVoiceProcess(media);
-		await conn.sendFile(
+		const vn = await convertSourceToWhatsAppOpus(voiceUrl);
+		await conn.sendMessage(
 			m.chat,
-			voiceUrl,
-			'kobo.mp3',
-			'',
-			m,
-			true,
-			{ mimetype: 'audio/mp4', ptt: true }
+			{
+				audio: vn.buffer,
+				mimetype: vn.mimetype,
+				ptt: true,
+				seconds: vn.seconds,
+				waveform: vn.waveform,
+			},
+			{ quoted: m }
 		);
 		await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 	} catch (error) {

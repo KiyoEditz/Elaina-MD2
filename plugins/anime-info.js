@@ -1,4 +1,3 @@
-// update By Xnuvers007
 var handler = async (m, { conn, text }) => {
     if (!text) throw `*_Masukan Judul Anime Yang Ingin Kamu Cari !_*`
     conn.reply(m.chat, 'Sedang mencari ANIME... Silahkan tunggu', m)
@@ -38,7 +37,6 @@ var handler = async (m, { conn, text }) => {
     `
     conn.sendFile(m.chat, json.data[0].images.jpg.image_url, 'animek.jpg', `*ANIME INFO*\n` + animeingfo, m)
 
-    /*conn.reply(m.chat, 'JANGAN LUPA SUPPORT DEVELOPERNYA\nXnuvers007\nhttps://saweria.co/xnuvers007', m)*/
 }
 handler.help = ['animeinfo <anime>', 'anime <anime>', 'infoanime <anime>', 'nimeinfo <anime>', 'nime <anime>']
 handler.tags = ['info']

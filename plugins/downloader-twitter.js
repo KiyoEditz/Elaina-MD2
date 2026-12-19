@@ -67,15 +67,7 @@ const handler = async (m, { conn, args, usedPrefix, command }) => {
 				`*Quality:* ${item.quality}\n` +
 				`*Source:* ${args[0]}`;
 
-			await conn.sendMessage(
-				m.chat,
-				{
-					video: { url: item.downloadUrl },
-					mimetype: 'video/mp4',
-					caption: caption.trim(),
-				},
-				{ quoted: m }
-			);
+			await conn.sendFile(m.chat, item.downloadUrl, `twitter_${i + 1}.mp4`, caption.trim(), m, false);
 		}
 	} catch (error) {
 		console.error(error);

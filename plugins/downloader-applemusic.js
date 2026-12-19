@@ -1,5 +1,6 @@
 // [NOTE] Plugin ini menggunakan API pihak ketiga (api.siputzx.my.id, velyn.biz.id).
 // Jika endpoint error/offline/limit, perbarui ke scraper lokal atau ganti endpoint alternatif.
+import { convertSourceToWhatsAppOpus } from '../lib/converter.js';
 const handler = async (m, { conn, args, usedPrefix, command }) => {
     if (!args[0]) return m.reply(`Contoh:\n${usedPrefix + command} jakarta hari ini, 2`);
 
@@ -51,11 +52,13 @@ const handler = async (m, { conn, args, usedPrefix, command }) => {
                     await conn.sendMessage(m.chat, { text: caption }, { quoted: m });
                 }
 
+                const vn = await convertSourceToWhatsAppOpus(data.download_url);
                 await conn.sendMessage(m.chat, {
-                    audio: { url: data.download_url },
-                    mimetype: 'audio/mp4',
-                    fileName: `${data.name}.m4a`,
-                    ptt: true
+                    audio: vn.buffer,
+                    mimetype: vn.mimetype,
+                    ptt: true,
+                    seconds: vn.seconds,
+                    waveform: vn.waveform
                 }, { quoted: m });
             } else {
                 let teks = [

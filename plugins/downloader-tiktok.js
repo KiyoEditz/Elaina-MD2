@@ -111,28 +111,10 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
 				`*TikTok Video Downloader*` +
 				`${author ? `\n\n*Author:* ${author}` : ''}` +
 				`${title ? `\n*Judul:* ${title}` : ''}`;
-			if (useDocument) {
-				await conn.sendMessage(
-					m.chat,
-					{
-						document: { url: video },
-						mimetype: 'video/mp4',
-						fileName: 'tiktok.mp4',
-						caption,
-					},
-					{ quoted: m }
-				);
-			} else {
-				await conn.sendMessage(
-					m.chat,
-					{
-						video: { url: video },
-						caption,
-						mimetype: 'video/mp4',
-					},
-					{ quoted: m }
-				);
-			}
+			await conn.sendFile(m.chat, video, 'tiktok.mp4', caption, m, false, {
+				asDocument: useDocument,
+				mimetype: 'video/mp4',
+			});
 		} else {
 			throw 'Tidak dapat menemukan media dari URL tersebut.';
 		}
@@ -140,27 +122,9 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
 		// Mengirim audio / musik jika tersedia
 		if (music) {
 			try {
-				if (useDocument) {
-					await conn.sendMessage(
-						m.chat,
-						{
-							document: { url: music },
-							mimetype: 'audio/mpeg',
-							fileName: 'lagu.mp3',
-						},
-						{ quoted: m }
-					);
-				} else {
-					await conn.sendMessage(
-						m.chat,
-						{
-							audio: { url: music },
-							mimetype: 'audio/mpeg',
-							fileName: 'lagu.mp3',
-						},
-						{ quoted: m }
-					);
-				}
+				await conn.sendFile(m.chat, music, 'lagu.mp3', '', m, false, {
+					asDocument: useDocument,
+				});
 			} catch (audioErr) {
 				console.warn('[TIKTOK] Gagal kirim audio tambahan:', audioErr.message);
 			}

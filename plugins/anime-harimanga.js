@@ -1,9 +1,3 @@
-/*
-By Fruatre
-wa.me/6285817597752
-Saluran : https://whatsapp.com/channel/0029VaNR2B6BadmioY6mar3N
-*/
-
 import axios from 'axios';
 import * as cheerio from 'cheerio';
 
@@ -23,11 +17,11 @@ const handler = async (m, { text, args }) => {
         return m.reply(
           searchResults.length > 0
             ? searchResults
-                .map(
-                  (r, i) =>
-                    `${i + 1}. ${r.title}\nGenres: ${r.genres.join(', ')}\nStatus: ${r.status}\nRating: ${r.rating}\nLatest Chapter: ${r.latestChapter}\nLink: ${r.link}`
-                )
-                .join('\n\n')
+              .map(
+                (r, i) =>
+                  `${i + 1}. ${r.title}\nGenres: ${r.genres.join(', ')}\nStatus: ${r.status}\nRating: ${r.rating}\nLatest Chapter: ${r.latestChapter}\nLink: ${r.link}`
+              )
+              .join('\n\n')
             : 'Tidak ada hasil ditemukan.'
         );
 

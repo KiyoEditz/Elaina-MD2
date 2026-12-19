@@ -27,3 +27,4 @@ data/**
 # Temporary directories and files
 tmp/
 tmp
+plugin-test-checklist.html

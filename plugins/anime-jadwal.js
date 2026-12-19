@@ -2,7 +2,7 @@ import axios from 'axios';
 import * as cheerio from 'cheerio';
 
 async function Jadwal() {
-  const re1 = await axios.get('https://otakudesu.cloud/jadwal-rilis/');
+  const re1 = await axios.get('https://otakudesu.blog/jadwal-rilis/');
   const $ = cheerio.load(re1.data);
   const out = {};
   $('.kglist321').each((i, e) => {

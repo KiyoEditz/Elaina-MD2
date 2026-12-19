@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import FormData from 'form-data';
 import { promises as fs } from 'fs';
 import path from 'path';
+import { convertSourceToWhatsAppOpus } from '../lib/converter.js';
 
 function cyphereddata(t, r = "cryptoJS") {
     t = t.toString();
@@ -89,11 +90,13 @@ const handler = async (m, { conn, args }) => {
 - Message : ${result.message}
 - Worker : ${result.worker}`;
 
+        const vn = await convertSourceToWhatsAppOpus(enhancedAudioUrl);
         await conn.sendMessage(m.chat, {
-            audio: { url: enhancedAudioUrl },
-            mimetype: 'audio/mp4',
-            fileName: 'enhanced-audio.mp3',
-            ptt: true //False Kalau Mau Audio
+            audio: vn.buffer,
+            mimetype: vn.mimetype,
+            ptt: true,
+            seconds: vn.seconds,
+            waveform: vn.waveform
         }, { quoted: m });
         
         m.reply(inpo);

@@ -1,3 +1,5 @@
+import { convertToWhatsAppOpus } from '../lib/converter.js';
+
 let handler = async (m, { conn, usedPrefix, command, args }) => {
     const lister = [
         "Adult Female #1, American English (TruVoice)",
@@ -57,10 +59,13 @@ let handler = async (m, { conn, usedPrefix, command, args }) => {
     try {
         const res = await SayTTS(lister[voiceIndex], bawah.trim(), kiri || 140, kanan || 157);
         if (res) {
+            const vn = await convertToWhatsAppOpus(res);
             await conn.sendMessage(m.chat, {
-                audio: res,
-                mimetype: 'audio/mp4',
-                ptt: true
+                audio: vn.buffer,
+                mimetype: vn.mimetype,
+                ptt: true,
+                seconds: vn.seconds,
+                waveform: vn.waveform
             }, {
                 quoted: m
             });

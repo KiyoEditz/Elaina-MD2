@@ -19,10 +19,7 @@ const handler = async (m, { conn, args, usedPrefix, command }) => {
             '╰──── •'
         ].join('\n');
 
-        await conn.sendMessage(m.chat, {
-            video: { url: vid.url },
-            caption
-        }, { quoted: m });
+        await conn.sendFile(m.chat, vid.url, 'tiktok.mp4', caption, m, false);
     } catch (e) {
         console.error(e);
         m.reply('Terjadi kesalahan saat mengambil data TikTok.');

@@ -17,7 +17,7 @@ const handler = async (m, { conn, usedPrefix, command, text }) => {
         }
 
         const cpt = `*乂 C A P C U T - D O W N L O A D E R*\n\n   ◦ Title : ${result.title}\n   ◦ Date : ${result.date}\n   ◦ Pengguna : ${result.pengguna}\n   ◦ Likes : ${result.likes}\n   ◦ Author : ${result.author.name}`;
-        await conn.sendFile(m.chat, result.videoUrl, '', cpt, m, {
+        await conn.sendFile(m.chat, result.videoUrl, 'capcut.mp4', cpt, m, false, {
             thumbnail: await (await axios.get(result.posterUrl, { responseType: 'arraybuffer' })).data
         });
     } catch (error) {

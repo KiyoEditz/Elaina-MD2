@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { resolveYtDlpBinary, WA_INLINE_VIDEO_LIMIT } from '../lib/ytdl.js';
+import { ensureWhatsAppPlayableVideo } from '../lib/converter.js';
 import { resolveProxyList } from '../lib/proxyFetch.js';
 
 const execFileAsync = promisify(execFile);
@@ -71,7 +72,7 @@ async function extractFacebookVideo(url) {
 					'--no-warnings',
 					'--no-playlist',
 					'-f',
-					'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+					'bestvideo[vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
 					'--merge-output-format',
 					'mp4',
 					'-o',
@@ -83,12 +84,14 @@ async function extractFacebookVideo(url) {
 			);
 
 			if (fs.existsSync(outFile)) {
-				const stat = fs.statSync(outFile);
+				const checked = await ensureWhatsAppPlayableVideo(outFile, {
+					skipIfLargerThan: WA_INLINE_VIDEO_LIMIT,
+				});
 				return {
 					mode: 'file',
-					filePath: outFile,
+					filePath: checked.filePath,
 					title,
-					filesize: stat.size,
+					filesize: checked.size,
 				};
 			}
 		} catch (err) {

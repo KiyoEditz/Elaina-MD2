@@ -1,5 +1,6 @@
 import axios from 'axios';
 import WebSocket from 'ws';
+import { convertSourceToWhatsAppOpus } from '../lib/converter.js';
 
 async function translateToJa(text) {
 	const res = await axios.get('https://translate.googleapis.com/translate_a/single', {
@@ -97,7 +98,18 @@ let handler = async (m, { conn, text }) => {
 		const translated = await translateToJa(teks.trim());
 		const charName = found.charAt(0).toUpperCase() + found.slice(1);
 		const ba = await baClient.voice(translated, charName, sped ? Number(sped) : 1);
-		await conn.sendMessage(m.chat, { audio: { url: ba.result.url }, mimetype: 'audio/mpeg', ptt: true }, { quoted: m });
+		const vn = await convertSourceToWhatsAppOpus(ba.result.url);
+		await conn.sendMessage(
+			m.chat,
+			{
+				audio: vn.buffer,
+				mimetype: vn.mimetype,
+				ptt: true,
+				seconds: vn.seconds,
+				waveform: vn.waveform,
+			},
+			{ quoted: m }
+		);
 	} catch (err) {
 		console.error(err);
 		m.reply('> Yahh, error...');

@@ -1,3 +1,5 @@
+import { convertToWhatsAppOpus } from '../lib/converter.js';
+
 let handler = async (m, { conn, text }) => {
 	let q = m.quoted ? m.quoted : m;
 	let mime = (q.msg || q).mimetype || q.mediaType || '';
@@ -12,7 +14,14 @@ let handler = async (m, { conn, text }) => {
 		options = { video: media, caption };
 	} else if (/audio/.test(mime)) {
 		let media = await q.download();
-		options = { audio: media, ptt: true };
+		const vn = await convertToWhatsAppOpus(media);
+		options = {
+			audio: vn.buffer,
+			mimetype: vn.mimetype,
+			ptt: true,
+			seconds: vn.seconds,
+			waveform: vn.waveform,
+		};
 	} else {
 		if (!text) return m.reply('Masukkan teks atau reply media yang ingin diunggah ke status WhatsApp!');
 		options = { text };

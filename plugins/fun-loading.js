@@ -1,5 +1,6 @@
 import fs from 'fs';
 import {  spawn  } from 'child_process';
+import { convertToWhatsAppOpus } from '../lib/converter.js';
 
 // Kode Python sebagai string
 const pythonCode = `
@@ -154,11 +155,22 @@ let handler = async (m, { conn }) => {
             fs.unlinkSync(pythonFilePath);
         });
 
-    // Mengirim file audio sebagai voice note
+    // Mengirim file audio sebagai voice note (OGG Opus standar WhatsApp)
     const audioFilePath = 'output.wav';
     if (fs.existsSync(audioFilePath)) {
-        await conn.sendMessage(m.chat, { audio: { url: audioFilePath }, mimetype: 'audio/wav', ptt: true });
-        fs.unlinkSync(audioFilePath); // Hapus file audio setelah dikirim
+        try {
+            const wavBuf = fs.readFileSync(audioFilePath);
+            const vn = await convertToWhatsAppOpus(wavBuf);
+            await conn.sendMessage(m.chat, {
+                audio: vn.buffer,
+                mimetype: vn.mimetype,
+                ptt: true,
+                seconds: vn.seconds,
+                waveform: vn.waveform,
+            }, { quoted: m });
+        } finally {
+            try { fs.unlinkSync(audioFilePath); } catch {}
+        }
     } else {
         console.error('File audio tidak ditemukan.');
     }

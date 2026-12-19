@@ -29,8 +29,7 @@ handler.all = async function (m, { isOwner } = {}) {
 			m
 		);
 		if (fs.existsSync('./src/vn/hyu.mp3')) {
-			this.sendFile(m.chat, './src/vn/hyu.mp3', 'vn.mp3', null, m, true, {
-				mimetype: 'audio/mp4',
+			this.sendFile(m.chat, './src/vn/hyu.mp3', 'vn.ogg', null, m, true, {
 				ephemeralExpiration: 86400,
 			});
 		}

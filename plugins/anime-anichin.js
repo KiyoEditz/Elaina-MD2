@@ -1,13 +1,8 @@
-/* 
-By Fruatre
-Saluran : https://whatsapp.com/channel/0029VaNR2B6BadmioY6mar3N
-*/
-
 import axios from 'axios';
 import * as cheerio from 'cheerio';
 
 const Latest = async () => {
-  const url = 'https://anichin.date/';
+  const url = 'https://anichin.my/';
   try {
     const { data } = await axios.get(url);
     const $ = cheerio.load(data);
@@ -101,7 +96,7 @@ const Detail = async (url) => {
 };
 
 const Search = async (query) => {
-  const url = `https://anichin.date/?s=${encodeURIComponent(query)}`;
+  const url = `https://anichin.my/?s=${encodeURIComponent(query)}`;
   try {
     const { data } = await axios.get(url);
     const $ = cheerio.load(data);
@@ -124,7 +119,7 @@ const Search = async (query) => {
 };
 
 const Popular = async () => {
-  const url = 'https://anichin.date/';
+  const url = 'https://anichin.my/';
   try {
     const { data } = await axios.get(url);
     const $ = cheerio.load(data);
